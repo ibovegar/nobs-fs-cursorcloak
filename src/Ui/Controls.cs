@@ -283,6 +283,8 @@ namespace NobsCursorCloak.Ui
     internal sealed class Pill : NobsControl
     {
         private Color tone = Theme.TextDim;
+        /// <summary>Draw the pill at the left of its box (else at the right).</summary>
+        public bool AlignLeft;
 
         public Color Tone
         {
@@ -306,10 +308,11 @@ namespace NobsCursorCloak.Ui
             var g = Smooth(e.Graphics);
             g.Clear(Parent != null ? Parent.BackColor : Theme.Card);
             float s = Dpi;
-            var size = TextRenderer.MeasureText(Text, Theme.Label);
+            string label = Text.ToUpperInvariant();
+            var size = TextRenderer.MeasureText(label, Theme.Label);
             float w = size.Width + 26 * s;
             float h = Math.Min(Height - 1, 24 * s);
-            var r = new RectangleF(Width - w - 1, (Height - h) / 2, w, h);
+            var r = new RectangleF(AlignLeft ? 0.5f : Width - w - 1, (Height - h) / 2, w, h);
             using (var path = Theme.RoundRect(r, h / 2))
             using (var brush = new SolidBrush(Theme.Alpha(tone, 0.14)))
             using (var pen = new Pen(Theme.Alpha(tone, 0.45)))
@@ -322,7 +325,7 @@ namespace NobsCursorCloak.Ui
             {
                 g.FillEllipse(brush, r.Left + 9 * s, r.Top + (h - dot) / 2, dot, dot);
             }
-            TextRenderer.DrawText(g, Text.ToUpperInvariant(), Theme.Label,
+            TextRenderer.DrawText(g, label, Theme.Label,
                 new Rectangle((int)(r.Left + 20 * s), (int)r.Top, size.Width + 4, (int)h), tone,
                 TextFormatFlags.Left | TextFormatFlags.VerticalCenter);
         }

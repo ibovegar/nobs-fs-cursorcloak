@@ -46,13 +46,13 @@ namespace NobsCursorCloak.Ui
             this.version = version;
 
             Text = AppPaths.ProductName;
-            AutoScaleMode = AutoScaleMode.Dpi;
-            AutoScaleDimensions = new SizeF(96f, 96f);
+            // Laid out in code (LayoutContent), scaled by the monitor's DPI there.
+            AutoScaleMode = AutoScaleMode.None;
             BackColor = Theme.Card;
             ForeColor = Theme.Text;
             Font = Theme.Body;
-            ClientSize = new Size(460, 940);
-            MinimumSize = new Size(420, 480);
+            ClientSize = new Size(S(DefaultWidth), S(DefaultHeight));
+            MinimumSize = SizeFromClientSize(new Size(S(MinWidth), S(MinHeight)));
             StartPosition = FormStartPosition.CenterScreen;
             try { Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath); } catch { }
 
@@ -65,60 +65,84 @@ namespace NobsCursorCloak.Ui
             refresh.Tick += (s, e) => Tick();
         }
 
+        // The window: a header across the top, then two columns. Left: the circle diagram, as
+        // large as the window allows. Right: a column of settings, fixed width. Sizes are at
+        // 96 DPI, scaled by S().
+        private const int DefaultWidth = 1000;
+        private const int DefaultHeight = 700;
+        private const int MinWidth = 780;
+        private const int MinHeight = 680;
+        private const int Edge = 24;
+        private const int ColumnGap = 36;
+        private const int RightWidth = 420;
+        private const int HeaderTop = 18;
+        private const int HeaderH = 30;
+        private const int StateH = 22;
+        private const int HintH = 36;
+        private const int SmallestDiagram = 260;
+
+        /// <summary>One row of the settings column: its height and the space above it.</summary>
+        private sealed class Row
+        {
+            public Control Control;
+            public int Height;
+            public int SpaceBefore;
+        }
+
+        private readonly List<Row> settingsColumn = new List<Row>();
+        private Label title;
+
+        private int S(int value)
+        {
+            return (int)Math.Round(value * DeviceDpi / 96.0);
+        }
+
         private void BuildLayout()
         {
             content.Dock = DockStyle.Fill;
-            content.AutoScroll = true;
             content.BackColor = Theme.Card;
-            content.Padding = new Padding(20, 14, 20, 18);
             Controls.Add(content);
+            content.Resize += (s, e) => LayoutContent();
 
-            int y = 14;
-            int w = 420;
-            var title = MakeLabel(AppPaths.ProductName, Theme.Title, Theme.Text);
-            Place(title, ref y, w - 130, 30, false);
-            statePill.SetBounds(20 + w - 130, 14, 130, 30);
-            statePill.Anchor = AnchorStyles.Top | AnchorStyles.Right;
+            title = MakeLabel(AppPaths.ProductName, Theme.Title, Theme.Text);
+            content.Controls.Add(title);
             content.Controls.Add(statePill);
-            y += 2;
-
             stateText.ForeColor = Theme.TextMid;
             stateText.Font = Theme.Small;
-            Place(stateText, ref y, w, 36, true);
+            content.Controls.Add(stateText);
 
-            Place(diagram, ref y, w, 360, true);
+            content.Controls.Add(diagram);
             diagramHint.Text = "Drag the pink ring or turn the mouse wheel over it. Grey dots: movement held back. " +
                                "Pink: the cursor moved. Dashed: the vibration peak; keep the ring just outside it.";
             diagramHint.ForeColor = Theme.TextDim;
             diagramHint.Font = Theme.Small;
-            Place(diagramHint, ref y, w, 52, true);
+            diagramHint.TextAlign = ContentAlignment.TopCenter;
+            content.Controls.Add(diagramHint);
 
             radius.Text = "Deadzone radius";
             radius.Hint = "Movement inside the ring is filtered out.";
             radius.Minimum = Limits.RadiusMin;
             radius.Maximum = Limits.RadiusMax;
             radius.Unit = "px";
-            Place(radius, ref y, w, 48, true);
+            AddRow(radius, 52, 0);
 
             calibrate.Text = "Calibrate (5 s, hands off the mouse)";
-            Place(calibrate, ref y, w, 40, true);
+            AddRow(calibrate, 40, 8);
             calibrationText.ForeColor = Theme.TextMid;
             calibrationText.Font = Theme.Small;
-            Place(calibrationText, ref y, w, 22, true);
+            AddRow(calibrationText, 22, 4);
 
-            y += 6;
-            Place(Separator(), ref y, w, 1, true);
-            y += 6;
+            AddRow(Separator(), 1, 10);
 
             enabled.Text = "Filter on";
             enabled.Hint = "Off: the mouse is never touched.";
-            Place(enabled, ref y, w, 46, true);
+            AddRow(enabled, 46, 10);
             simOnly.Text = "Only while MSFS is in front";
             simOnly.Hint = "Elsewhere the mouse is untouched (this window excepted, for tuning).";
-            Place(simOnly, ref y, w, 46, true);
+            AddRow(simOnly, 46, 4);
             buttonHeld.Text = "Let everything through while a button is held";
             buttonHeld.Hint = "For dragging knobs, levers and the camera.";
-            Place(buttonHeld, ref y, w, 46, true);
+            AddRow(buttonHeld, 46, 4);
 
             hideAfter.Text = "Hold again after";
             hideAfter.Hint = "How long the cursor follows after you stop moving.";
@@ -126,35 +150,91 @@ namespace NobsCursorCloak.Ui
             hideAfter.Maximum = Limits.HideAfterMax;
             hideAfter.Step = 100;
             hideAfter.Unit = "ms";
-            Place(hideAfter, ref y, w, 48, true);
+            AddRow(hideAfter, 52, 4);
             recentre.Text = "Re-centre time";
             recentre.Hint = "How fast the ring catches up with a slow drift.";
             recentre.Minimum = Limits.RecentreMin;
             recentre.Maximum = Limits.RecentreMax;
             recentre.Step = 50;
             recentre.Unit = "ms";
-            Place(recentre, ref y, w, 48, true);
+            AddRow(recentre, 52, 4);
 
             startWithWindows.Text = "Start with Windows";
             startWithWindows.Hint = "Starts in the tray, ready before you fly.";
-            Place(startWithWindows, ref y, w, 46, true);
+            AddRow(startWithWindows, 46, 4);
 
-            y += 6;
-            Place(Separator(), ref y, w, 1, true);
-            y += 8;
+            AddRow(Separator(), 1, 10);
+
+            // SimTools' connection at the left, the counts at the right, on one line.
+            var footer = new Panel();
+            footer.BackColor = Theme.Card;
             simTools.Text = "SimTools";
-            Place(simTools, ref y, 200, 28, false);
-            simTools.Left = 20;
+            simTools.Dock = DockStyle.Left;
+            simTools.Width = S(230);
+            simTools.AlignLeft = true;
             counts.ForeColor = Theme.TextDim;
             counts.Font = Theme.Small;
             counts.TextAlign = ContentAlignment.MiddleRight;
-            counts.SetBounds(220, simTools.Top, w - 200, 28);
-            counts.Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right;
-            content.Controls.Add(counts);
-            y += 4;
+            counts.Dock = DockStyle.Fill;
+            footer.Controls.Add(counts);
+            footer.Controls.Add(simTools);
+            AddRow(footer, 28, 10);
+
             var versionLabel = MakeLabel("Version " + version + (api.StartError != null ? "  ·  " + api.StartError : ""),
                 Theme.Small, api.StartError != null ? Theme.Danger : Theme.TextDim);
-            Place(versionLabel, ref y, w, 34, true);
+            AddRow(versionLabel, 22, 4);
+
+            LayoutContent();
+        }
+
+        private void AddRow(Control control, int height, int spaceBefore)
+        {
+            var row = new Row();
+            row.Control = control;
+            row.Height = height;
+            row.SpaceBefore = spaceBefore;
+            settingsColumn.Add(row);
+            content.Controls.Add(control);
+        }
+
+        /// <summary>Places everything for the current size and DPI.</summary>
+        private void LayoutContent()
+        {
+            if (title == null) return;
+            int w = content.ClientSize.Width;
+            int h = content.ClientSize.Height;
+            int edge = S(Edge);
+
+            title.SetBounds(edge, S(HeaderTop), S(420), S(HeaderH));
+            statePill.SetBounds(w - edge - S(160), S(HeaderTop), S(160), S(HeaderH));
+            stateText.SetBounds(edge, S(HeaderTop + HeaderH + 2), w - 2 * edge, S(StateH));
+            int top = S(HeaderTop + HeaderH + 2 + StateH + 16);
+
+            // The settings column, at the right.
+            int rightW = S(RightWidth);
+            int rightX = w - edge - rightW;
+            int y = top;
+            foreach (var row in settingsColumn)
+            {
+                y += S(row.SpaceBefore);
+                row.Control.SetBounds(rightX, y, rightW, S(row.Height));
+                y += S(row.Height);
+            }
+
+            // The diagram, as large as the space at the left allows, centred in it.
+            int leftW = rightX - S(ColumnGap) - edge;
+            int availableH = h - top - S(8 + HintH) - edge;
+            int size = Math.Max(S(SmallestDiagram), Math.Min(leftW, availableH));
+            int x = edge + Math.Max(0, (leftW - size) / 2);
+            diagram.SetBounds(x, top, size, size);
+            diagramHint.SetBounds(x, top + size + S(8), size, S(HintH));
+        }
+
+        protected override void OnDpiChanged(DpiChangedEventArgs e)
+        {
+            base.OnDpiChanged(e);
+            MinimumSize = SizeFromClientSize(new Size(S(MinWidth), S(MinHeight)));
+            LayoutContent();
         }
 
         private Label MakeLabel(string text, Font font, Color colour)
@@ -172,14 +252,6 @@ namespace NobsCursorCloak.Ui
             var line = new Panel();
             line.BackColor = Theme.Hairline;
             return line;
-        }
-
-        private void Place(Control control, ref int y, int width, int height, bool stretch)
-        {
-            control.SetBounds(20, y, width, height);
-            control.Anchor = AnchorStyles.Top | AnchorStyles.Left | (stretch ? AnchorStyles.Right : 0);
-            content.Controls.Add(control);
-            y += height + 6;
         }
 
         private void Wire()
