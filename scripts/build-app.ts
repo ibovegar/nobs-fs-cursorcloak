@@ -6,7 +6,7 @@
 import { spawnSync } from 'node:child_process'
 import { copyFileSync, existsSync, mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { APP_EXE, PATHS, readVersion } from './lib/project.ts'
+import { APP_EXE, PATHS, ROOT, readVersion } from './lib/project.ts'
 
 function fail(message: string): never {
   console.error(`✖ ${message}`)
@@ -73,6 +73,8 @@ const result = spawnSync(
     '/reference:System.Drawing.dll',
     '/reference:System.Windows.Forms.dll',
     '/reference:System.Web.Extensions.dll',
+    // The logo, drawn in the window's header (src/Ui/MainForm.cs).
+    `/resource:${join(ROOT, 'installer', 'assets', 'icon.png')},NobsCursorCloak.logo.png`,
     buildInfo,
     ...sources(PATHS.src),
   ],

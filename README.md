@@ -72,6 +72,7 @@ pnpm install
 pnpm build        # dist/app/Nobs CursorCloak.exe, then runs its --self-test
 pnpm installer    # + dist/installer/nobs-fs-cursorcloak_<version>_setup.exe (needs NSIS)
 pnpm lint; pnpm typecheck
+pnpm icons        # after changing installer/assets/logo.svg: icon.png, icon.ico, installer bitmaps
 ```
 
 `"dist/app/Nobs CursorCloak.exe" --snapshot window.png` renders the window off-screen (with a
@@ -88,6 +89,6 @@ src/
   Native.cs         Win32 interop
   SelfTest.cs       the filter's checks, run by the build
   Ui/               the window: Theme (Nobs colours), Controls, DeadzoneView (the diagram), MainForm
-installer/          NSIS installer + branding
+installer/          NSIS installer; assets/logo.svg (the logo) → generate-icons.ps1 → the images
 scripts/            build-app.ts (csc + self-test), build-installer.ts
 ```

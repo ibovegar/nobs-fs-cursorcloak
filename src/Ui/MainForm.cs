@@ -91,6 +91,7 @@ namespace NobsCursorCloak.Ui
 
         private readonly List<Row> settingsColumn = new List<Row>();
         private Label title;
+        private readonly LogoView logo = new LogoView();
 
         private int S(int value)
         {
@@ -104,6 +105,7 @@ namespace NobsCursorCloak.Ui
             Controls.Add(content);
             content.Resize += (s, e) => LayoutContent();
 
+            content.Controls.Add(logo);
             title = MakeLabel(AppPaths.ProductName, Theme.Title, Theme.Text);
             content.Controls.Add(title);
             content.Controls.Add(statePill);
@@ -205,9 +207,13 @@ namespace NobsCursorCloak.Ui
             int h = content.ClientSize.Height;
             int edge = S(Edge);
 
-            title.SetBounds(edge, S(HeaderTop), S(420), S(HeaderH));
+            // The logo at the left, the title and the state line beside it.
+            int logoSize = S(HeaderH + 2 + StateH);
+            logo.SetBounds(edge, S(HeaderTop), logoSize, logoSize);
+            int textX = edge + logoSize + S(14);
+            title.SetBounds(textX, S(HeaderTop), S(420), S(HeaderH));
             statePill.SetBounds(w - edge - S(160), S(HeaderTop), S(160), S(HeaderH));
-            stateText.SetBounds(edge, S(HeaderTop + HeaderH + 2), w - 2 * edge, S(StateH));
+            stateText.SetBounds(textX, S(HeaderTop + HeaderH + 2), w - edge - textX, S(StateH));
             int top = S(HeaderTop + HeaderH + 2 + StateH + 16);
 
             // The settings column, at the right.

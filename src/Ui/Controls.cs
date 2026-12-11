@@ -330,4 +330,35 @@ namespace NobsCursorCloak.Ui
                 TextFormatFlags.Left | TextFormatFlags.VerticalCenter);
         }
     }
+
+    /// <summary>The CursorCloak logo (embedded from installer/assets/icon.png), scaled smoothly to its box.</summary>
+    internal sealed class LogoView : NobsControl
+    {
+        private static Image logo;
+
+        private static Image Logo
+        {
+            get
+            {
+                if (logo == null)
+                {
+                    var stream = typeof(LogoView).Assembly.GetManifestResourceStream("NobsCursorCloak.logo.png");
+                    if (stream != null) logo = Image.FromStream(stream);
+                }
+                return logo;
+            }
+        }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            var g = e.Graphics;
+            g.Clear(Parent != null ? Parent.BackColor : Theme.Card);
+            var image = Logo;
+            if (image == null) return;
+            g.InterpolationMode = InterpolationMode.HighQualityBicubic;
+            g.PixelOffsetMode = PixelOffsetMode.HighQuality;
+            int size = Math.Min(Width, Height);
+            g.DrawImage(image, new Rectangle((Width - size) / 2, (Height - size) / 2, size, size));
+        }
+    }
 }
