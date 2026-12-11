@@ -1,0 +1,93 @@
+# Nobs CursorCloak
+
+Keeps a motion rig's vibration from waking the mouse cursor in **Microsoft Flight Simulator
+2024**, so the cursor stays out of your view in VR.
+
+A 3-DOF rig with engine vibration shakes the mouse just enough for MSFS to see movement, and
+the cursor pops up in the middle of your view again and again. CursorCloak holds small movements
+back. Move the mouse on purpose and the cursor follows as usual; stop, and it is held still again.
+
+- Runs in the tray, starts with Windows (optional), and filters only while MSFS is the window in
+  front. Elsewhere the mouse is untouched.
+- Clicks, the wheel and drags always pass (drags: unless you turn that off).
+- Tiny: a 100 KB exe on the .NET Framework built into Windows. The mouse hook is only installed
+  while MSFS is in front, and its decision takes microseconds.
+- Works on its own. With **Nobs SimTools** you can also see and tune it from inside the sim (its
+  Mouse page shows whether CursorCloak is running).
+
+## Tuning: the circle diagram
+
+![The window](docs/window.png)
+
+The diagram shows your mouse's movement around the deadzone's centre, to scale (the edge is
+50 px of movement):
+
+- **Pink ring: the deadzone.** Movement that stays inside it is held back. Drag the ring, turn
+  the mouse wheel over it, or use −/+ to change its radius.
+- **Dashed amber ring: the vibration peak**, the largest shake of the last couple of seconds.
+  Keep the pink ring just outside it.
+- **Dots: the last 0.7 s of movement.** Grey dots were held back; pink ones moved the cursor.
+- **Calibrate**: with the rig running, take your hand off the mouse and press it. Five seconds
+  later the ring is set just outside the vibration it measured.
+
+While the CursorCloak window is in front it filters there too, so you can tune it at the desk
+with the rig running.
+
+Other settings: *Hold again after* (how long the cursor keeps following after you stop),
+*Re-centre time* (how quickly the deadzone catches up with a slow drift, such as the rig tilting
+the desk), *Let everything through while a button is held*, *Only while MSFS is in front*,
+*Start with Windows*.
+
+## Install
+
+Run `nobs-fs-cursorcloak_<version>_setup.exe`. It installs for your user only (no admin rights),
+in `%LOCALAPPDATA%\Programs\Nobs CursorCloak`, with Start menu and desktop shortcuts and an
+uninstaller in Settings > Apps. Settings are kept in `%LOCALAPPDATA%\Nobs CursorCloak`.
+
+## How it works
+
+A low-level mouse hook (`WH_MOUSE_LL`) on its own high-priority thread sees every mouse
+movement before Windows moves the cursor. The movement moves a "hand" point. An anchor follows
+the hand slowly, so slow drift never adds up. The hand's offset from the anchor is the dot in
+the diagram:
+
+- **Holding**: while the dot stays inside the ring, the movement is swallowed. The cursor
+  doesn't move, and MSFS sees nothing.
+- **Following**: once the dot leaves the ring, movements pass. The anchor then lags four times
+  more, so slow, careful aiming keeps the cursor moving. After *Hold again after* with the dot
+  back inside the ring, it holds again.
+
+Movement made by software (another tool, a VR controller laser) always passes.
+
+The in-sim page of Nobs SimTools talks to the app over `http://127.0.0.1:47815` (see
+`src/ApiServer.cs`). It listens on this PC only, and refuses web pages.
+
+## Development
+
+Needs Node ≥ 22.18 and pnpm. The app needs no SDK: it is built with the C# compiler that ships
+with Windows' .NET Framework 4.8 (C# 5).
+
+```powershell
+pnpm install
+pnpm build        # dist/app/Nobs CursorCloak.exe, then runs its --self-test
+pnpm installer    # + dist/installer/nobs-fs-cursorcloak_<version>_setup.exe (needs NSIS)
+pnpm lint; pnpm typecheck
+```
+
+`"dist/app/Nobs CursorCloak.exe" --snapshot window.png` renders the window off-screen (with a
+made-up trail), to check the look. Set `NOBS_CURSORCLOAK_DATA` to use another data folder.
+
+```
+src/
+  Program.cs        entry point: single instance, tray icon, --self-test, --snapshot
+  CloakFilter.cs    the filter's decision (pure logic; what the diagram draws)
+  FilterHost.cs     the hook thread: mouse hook, foreground events, calibration
+  ApiServer.cs      the localhost API for Nobs SimTools
+  Settings.cs       settings + limits, saved as JSON
+  AppPaths.cs       data folder, log, Start with Windows
+  Native.cs         Win32 interop
+  SelfTest.cs       the filter's checks, run by the build
+  Ui/               the window: Theme (Nobs colours), Controls, DeadzoneView (the diagram), MainForm
+installer/          NSIS installer + branding
+scripts/            build-app.ts (csc + self-test), build-installer.ts
+```

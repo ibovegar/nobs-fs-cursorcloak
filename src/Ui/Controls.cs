@@ -1,0 +1,330 @@
+// Small owner-drawn controls in the Nobs look: a soft button, a switch row, a stepper row
+// (−/+ around a value, as in SimTools) and a status pill. Drawn only when they change.
+using System;
+using System.Drawing;
+using System.Drawing.Drawing2D;
+using System.Windows.Forms;
+
+namespace NobsCursorCloak.Ui
+{
+    internal abstract class NobsControl : Control
+    {
+        protected NobsControl()
+        {
+            SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer |
+                     ControlStyles.UserPaint | ControlStyles.ResizeRedraw | ControlStyles.SupportsTransparentBackColor, true);
+            BackColor = Theme.Card;
+            ForeColor = Theme.Text;
+            Font = Theme.Body;
+        }
+
+        protected static Graphics Smooth(Graphics g)
+        {
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+            g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.ClearTypeGridFit;
+            return g;
+        }
+
+        protected float Dpi { get { return DeviceDpi / 96f; } }
+    }
+
+    /// <summary>The app's button: a raised dark button with an accent label.</summary>
+    internal sealed class SoftButton : NobsControl
+    {
+        private bool hover;
+        private bool pressed;
+
+        public SoftButton()
+        {
+            Cursor = Cursors.Hand;
+        }
+
+        protected override void OnMouseEnter(EventArgs e) { hover = true; Invalidate(); base.OnMouseEnter(e); }
+        protected override void OnMouseLeave(EventArgs e) { hover = false; pressed = false; Invalidate(); base.OnMouseLeave(e); }
+        protected override void OnMouseDown(MouseEventArgs e) { pressed = true; Invalidate(); base.OnMouseDown(e); }
+        protected override void OnMouseUp(MouseEventArgs e) { pressed = false; Invalidate(); base.OnMouseUp(e); }
+        protected override void OnEnabledChanged(EventArgs e) { Invalidate(); base.OnEnabledChanged(e); }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            var g = Smooth(e.Graphics);
+            g.Clear(Parent != null ? Parent.BackColor : Theme.Card);
+            var r = new RectangleF(0.5f, 0.5f, Width - 1.5f, Height - 1.5f);
+            Color fill = !Enabled ? Theme.Raised : pressed ? Theme.LineMid : hover ? Theme.RaisedHover : Theme.Raised;
+            using (var path = Theme.RoundRect(r, 6 * Dpi))
+            using (var brush = new SolidBrush(fill))
+            using (var pen = new Pen(Theme.LineMid))
+            {
+                g.FillPath(brush, path);
+                g.DrawPath(pen, path);
+            }
+            TextRenderer.DrawText(g, Text, Theme.Section, ClientRectangle, Enabled ? Theme.Accent : Theme.TextDim,
+                TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
+        }
+    }
+
+    /// <summary>A label (and a quieter hint under it) with a switch at the right; click anywhere toggles.</summary>
+    internal sealed class SwitchRow : NobsControl
+    {
+        private bool isChecked;
+        public string Hint;
+        public event EventHandler CheckedChanged;
+
+        public SwitchRow()
+        {
+            Cursor = Cursors.Hand;
+        }
+
+        public bool Checked
+        {
+            get { return isChecked; }
+            set
+            {
+                if (isChecked == value) return;
+                isChecked = value;
+                Invalidate();
+            }
+        }
+
+        protected override void OnClick(EventArgs e)
+        {
+            Checked = !Checked;
+            var handler = CheckedChanged;
+            if (handler != null) handler(this, EventArgs.Empty);
+            base.OnClick(e);
+        }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            var g = Smooth(e.Graphics);
+            g.Clear(Parent != null ? Parent.BackColor : Theme.Card);
+            float s = Dpi;
+            float trackW = 40 * s, trackH = 22 * s;
+            var track = new RectangleF(Width - trackW - 1, (Height - trackH) / 2, trackW, trackH);
+            using (var path = Theme.RoundRect(track, trackH / 2))
+            using (var brush = new SolidBrush(isChecked ? Theme.AccentMain : Theme.BgDarker))
+            using (var pen = new Pen(isChecked ? Theme.AccentMain : Theme.LineMid))
+            {
+                g.FillPath(brush, path);
+                g.DrawPath(pen, path);
+            }
+            float knob = trackH - 6 * s;
+            float kx = isChecked ? track.Right - knob - 3 * s : track.Left + 3 * s;
+            using (var brush = new SolidBrush(isChecked ? Color.White : Theme.TextMid))
+            {
+                g.FillEllipse(brush, kx, track.Top + 3 * s, knob, knob);
+            }
+
+            int textW = (int)(Width - trackW - 12 * s);
+            bool hasHint = !string.IsNullOrEmpty(Hint);
+            int labelH = TextRenderer.MeasureText(Text, Theme.Body).Height;
+            int hintH = hasHint ? TextRenderer.MeasureText(g, Hint, Theme.Small, new Size(textW, 1000), TextFormatFlags.WordBreak).Height : 0;
+            int top = (Height - labelH - hintH) / 2;
+            TextRenderer.DrawText(g, Text, Theme.Body, new Rectangle(0, top, textW, labelH), Theme.Text,
+                TextFormatFlags.Left | TextFormatFlags.EndEllipsis);
+            if (hasHint)
+            {
+                TextRenderer.DrawText(g, Hint, Theme.Small, new Rectangle(0, top + labelH, textW, hintH), Theme.TextDim,
+                    TextFormatFlags.Left | TextFormatFlags.WordBreak);
+            }
+        }
+    }
+
+    /// <summary>A label at the left, then − [value] + at the right. No typing.</summary>
+    internal sealed class StepperRow : NobsControl
+    {
+        private int value;
+        public int Minimum;
+        public int Maximum = 100;
+        public int Step = 1;
+        public string Unit = "";
+        public string Hint;
+        public event EventHandler ValueChanged;
+
+        private RectangleF minusRect, plusRect;
+        private int hot; // -1 minus, 1 plus
+        private readonly Timer repeat = new Timer();
+        private int repeatDirection;
+
+        public StepperRow()
+        {
+            repeat.Tick += (s, e) =>
+            {
+                repeat.Interval = 70;
+                Nudge(repeatDirection);
+            };
+        }
+
+        public int Value
+        {
+            get { return value; }
+            set
+            {
+                int clamped = Math.Max(Minimum, Math.Min(Maximum, value));
+                if (this.value == clamped) return;
+                this.value = clamped;
+                Invalidate();
+            }
+        }
+
+        private void Nudge(int direction)
+        {
+            int before = value;
+            Value = value + direction * Step;
+            if (value != before)
+            {
+                var handler = ValueChanged;
+                if (handler != null) handler(this, EventArgs.Empty);
+            }
+        }
+
+        protected override void OnMouseDown(MouseEventArgs e)
+        {
+            int direction = minusRect.Contains(e.Location) ? -1 : plusRect.Contains(e.Location) ? 1 : 0;
+            if (direction != 0)
+            {
+                repeatDirection = direction;
+                Nudge(direction);
+                repeat.Interval = 400;
+                repeat.Start();
+            }
+            base.OnMouseDown(e);
+        }
+
+        protected override void OnMouseUp(MouseEventArgs e)
+        {
+            repeat.Stop();
+            base.OnMouseUp(e);
+        }
+
+        protected override void OnMouseMove(MouseEventArgs e)
+        {
+            int next = minusRect.Contains(e.Location) ? -1 : plusRect.Contains(e.Location) ? 1 : 0;
+            Cursor = next != 0 ? Cursors.Hand : Cursors.Default;
+            if (next != hot)
+            {
+                hot = next;
+                Invalidate();
+            }
+            base.OnMouseMove(e);
+        }
+
+        protected override void OnMouseLeave(EventArgs e)
+        {
+            hot = 0;
+            repeat.Stop();
+            Invalidate();
+            base.OnMouseLeave(e);
+        }
+
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing) repeat.Dispose();
+            base.Dispose(disposing);
+        }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            var g = Smooth(e.Graphics);
+            g.Clear(Parent != null ? Parent.BackColor : Theme.Card);
+            float s = Dpi;
+            float h = Math.Min(Height - 2, 36 * s);
+            float button = h;
+            float valueW = 92 * s;
+            float right = Width - 1;
+            float top = (Height - h) / 2;
+            plusRect = new RectangleF(right - button, top, button, h);
+            var valueRect = new RectangleF(plusRect.Left - valueW, top, valueW, h);
+            minusRect = new RectangleF(valueRect.Left - button, top, button, h);
+
+            var box = new RectangleF(minusRect.Left, top, plusRect.Right - minusRect.Left, h);
+            using (var path = Theme.RoundRect(box, 6 * s))
+            using (var brush = new SolidBrush(Theme.BgDarker))
+            using (var pen = new Pen(Theme.LineMid))
+            {
+                g.FillPath(brush, path);
+                g.DrawPath(pen, path);
+            }
+            DrawSign(g, minusRect, "−", hot == -1, value > Minimum);
+            DrawSign(g, plusRect, "+", hot == 1, value < Maximum);
+
+            string text = value + (Unit.Length > 0 ? " " + Unit : "");
+            TextRenderer.DrawText(g, text, Theme.Value, Rectangle.Round(valueRect), Theme.Text,
+                TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
+
+            int textW = (int)(minusRect.Left - 10 * s);
+            bool hasHint = !string.IsNullOrEmpty(Hint);
+            int labelH = TextRenderer.MeasureText(Text, Theme.Body).Height;
+            int hintH = hasHint ? TextRenderer.MeasureText(g, Hint, Theme.Small, new Size(textW, 1000), TextFormatFlags.WordBreak).Height : 0;
+            int y = (Height - labelH - hintH) / 2;
+            TextRenderer.DrawText(g, Text, Theme.Body, new Rectangle(0, y, textW, labelH), Theme.Text,
+                TextFormatFlags.Left | TextFormatFlags.EndEllipsis);
+            if (hasHint)
+            {
+                TextRenderer.DrawText(g, Hint, Theme.Small, new Rectangle(0, y + labelH, textW, hintH), Theme.TextDim,
+                    TextFormatFlags.Left | TextFormatFlags.WordBreak);
+            }
+        }
+
+        private void DrawSign(Graphics g, RectangleF r, string sign, bool isHot, bool enabled)
+        {
+            var inner = RectangleF.Inflate(r, -3 * Dpi, -3 * Dpi);
+            using (var path = Theme.RoundRect(inner, 5 * Dpi))
+            using (var brush = new SolidBrush(isHot && enabled ? Theme.RaisedHover : Theme.Raised))
+            {
+                g.FillPath(brush, path);
+            }
+            TextRenderer.DrawText(g, sign, Theme.Title, Rectangle.Round(r), enabled ? Theme.Accent : Theme.TextDim,
+                TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
+        }
+    }
+
+    /// <summary>A status pill: a coloured dot and a short text.</summary>
+    internal sealed class Pill : NobsControl
+    {
+        private Color tone = Theme.TextDim;
+
+        public Color Tone
+        {
+            get { return tone; }
+            set
+            {
+                if (tone == value) return;
+                tone = value;
+                Invalidate();
+            }
+        }
+
+        protected override void OnTextChanged(EventArgs e)
+        {
+            Invalidate();
+            base.OnTextChanged(e);
+        }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            var g = Smooth(e.Graphics);
+            g.Clear(Parent != null ? Parent.BackColor : Theme.Card);
+            float s = Dpi;
+            var size = TextRenderer.MeasureText(Text, Theme.Label);
+            float w = size.Width + 26 * s;
+            float h = Math.Min(Height - 1, 24 * s);
+            var r = new RectangleF(Width - w - 1, (Height - h) / 2, w, h);
+            using (var path = Theme.RoundRect(r, h / 2))
+            using (var brush = new SolidBrush(Theme.Alpha(tone, 0.14)))
+            using (var pen = new Pen(Theme.Alpha(tone, 0.45)))
+            {
+                g.FillPath(brush, path);
+                g.DrawPath(pen, path);
+            }
+            float dot = 7 * s;
+            using (var brush = new SolidBrush(tone))
+            {
+                g.FillEllipse(brush, r.Left + 9 * s, r.Top + (h - dot) / 2, dot, dot);
+            }
+            TextRenderer.DrawText(g, Text.ToUpperInvariant(), Theme.Label,
+                new Rectangle((int)(r.Left + 20 * s), (int)r.Top, size.Width + 4, (int)h), tone,
+                TextFormatFlags.Left | TextFormatFlags.VerticalCenter);
+        }
+    }
+}

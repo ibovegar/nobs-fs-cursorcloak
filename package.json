@@ -1,0 +1,24 @@
+{
+  "name": "nobs-fs-cursorcloak",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Nobs CursorCloak: keeps a motion rig's vibration from waking the mouse cursor in MSFS (VR).",
+  "type": "module",
+  "engines": {
+    "node": ">=22.18"
+  },
+  "scripts": {
+    "build": "node scripts/build-app.ts",
+    "test": "node scripts/build-app.ts",
+    "typecheck": "tsc --noEmit -p scripts",
+    "lint": "biome check .",
+    "format": "biome check --write .",
+    "installer": "node scripts/build-app.ts && node scripts/build-installer.ts"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "2.6.10",
+    "@types/node": "^24.12.3",
+    "typescript": "~6.0.2"
+  },
+  "packageManager": "pnpm@12.21.0"
+}

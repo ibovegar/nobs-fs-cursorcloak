@@ -1,0 +1,172 @@
+// `--self-test`: the filter's behaviour, checked without a mouse (the build runs it and fails
+// if any check fails). Prints one line per check to stdout.
+using System;
+using System.Collections.Generic;
+using System.IO;
+
+namespace NobsCursorCloak
+{
+    internal static class SelfTest
+    {
+        private static int failures;
+        private static TextWriter output;
+
+        public static int Run()
+        {
+            output = Console.Out;
+            failures = 0;
+
+            VibrationInsideTheRingIsHeld();
+            AFlickWakesTheCursor();
+            SlowAimingKeepsFollowing();
+            HoldsAgainAfterStopping();
+            SlowDriftNeverAddsUp();
+            ButtonHeldPassesEverything();
+            TrailIsThinnedOldestFirst();
+            CalibrationPicksARingOutsideTheVibration();
+            SettingsAreClamped();
+
+            output.WriteLine(failures == 0 ? "self-test: all checks passed" : "self-test: " + failures + " check(s) FAILED");
+            output.Flush();
+            return failures == 0 ? 0 : 1;
+        }
+
+        private static void Check(string name, bool ok)
+        {
+            output.WriteLine((ok ? "  ok    " : "  FAIL  ") + name);
+            if (!ok) failures++;
+        }
+
+        private static CloakFilter NewFilter()
+        {
+            var f = new CloakFilter();
+            f.RadiusPx = 10;
+            f.RecentreMs = 250;
+            f.HideAfterMs = 800;
+            return f;
+        }
+
+        /// <summary>
+        /// Shakes the mouse around where it is: x within +-amplitude px, y within +-1 px (a
+        /// vibration goes back and forth, it doesn't wander), one move per ms. Returns how many passed.
+        /// </summary>
+        private static int Shake(CloakFilter f, ref int t, int amplitude, int ms)
+        {
+            int passed = 0;
+            int x = 0, y = 0;
+            var random = new Random(7);
+            for (int i = 0; i < ms; i++)
+            {
+                t++;
+                int targetX = random.Next(-amplitude, amplitude + 1);
+                int targetY = random.Next(-1, 2);
+                if (f.OnMove(t, targetX - x, targetY - y)) passed++;
+                x = targetX;
+                y = targetY;
+            }
+            return passed;
+        }
+
+        private static void VibrationInsideTheRingIsHeld()
+        {
+            var f = NewFilter();
+            int t = 1000;
+            int passed = Shake(f, ref t, 4, 3000);
+            Check("vibration of +-4 px inside a 10 px ring never moves the cursor", passed == 0 && !f.Following);
+        }
+
+        private static void AFlickWakesTheCursor()
+        {
+            var f = NewFilter();
+            int t = 1000;
+            Shake(f, ref t, 3, 500);
+            bool passed = false;
+            for (int i = 0; i < 10; i++) passed |= f.OnMove(t += 2, 3, 0);
+            Check("a quick 30 px flick wakes the cursor", passed && f.Following);
+        }
+
+        private static void SlowAimingKeepsFollowing()
+        {
+            var f = NewFilter();
+            int t = 1000;
+            for (int i = 0; i < 10; i++) f.OnMove(t += 2, 3, 0);
+            // Then 30 px/s for 2 s: one px every 33 ms.
+            bool allPassed = true;
+            for (int i = 0; i < 60; i++) allPassed &= f.OnMove(t += 33, 1, 0);
+            Check("slow aiming at 30 px/s keeps the cursor following", allPassed && f.Following);
+        }
+
+        private static void HoldsAgainAfterStopping()
+        {
+            var f = NewFilter();
+            int t = 1000;
+            for (int i = 0; i < 10; i++) f.OnMove(t += 2, 3, 0);
+            Shake(f, ref t, 2, 3000);
+            int passedLater = Shake(f, ref t, 2, 1000);
+            Check("after stopping, vibration is held again", !f.Following && passedLater == 0);
+        }
+
+        private static void SlowDriftNeverAddsUp()
+        {
+            var f = NewFilter();
+            int t = 1000;
+            // 1 px every 200 ms for a minute: 300 px of drift in all, 5 px/s.
+            bool anyPassed = false;
+            for (int i = 0; i < 300; i++) anyPassed |= f.OnMove(t += 200, 1, 0);
+            Check("a slow 5 px/s drift (rig tilting the desk) never wakes the cursor", !anyPassed);
+        }
+
+        private static void ButtonHeldPassesEverything()
+        {
+            var f = NewFilter();
+            int t = 1000;
+            f.OnButton(true);
+            bool passed = f.OnMove(t += 5, 1, 0);
+            f.OnButton(false);
+            Check("with a button held, a 1 px move passes (dragging a knob)", passed);
+            f.PassWhileButtonHeld = false;
+            f.Reset();
+            f.OnButton(true);
+            Check("...unless that option is off", !f.OnMove(t += 5, 1, 0));
+        }
+
+        private static void TrailIsThinnedOldestFirst()
+        {
+            var f = NewFilter();
+            int t = 1000;
+            for (int i = 0; i < 500; i++) f.OnMove(++t, i % 2 == 0 ? 1 : -1, 0);
+            List<TrailPoint> trail = f.CopyTrail(t, 700, 40);
+            bool ordered = true;
+            for (int i = 1; i < trail.Count; i++) ordered &= trail[i].AgeMs <= trail[i - 1].AgeMs;
+            Check("the trail is thinned to about 40 points, oldest first, ending with the newest",
+                trail.Count >= 30 && trail.Count <= 42 && ordered && trail[trail.Count - 1].AgeMs == 0);
+        }
+
+        private static void CalibrationPicksARingOutsideTheVibration()
+        {
+            var f = NewFilter();
+            int t = 1000;
+            f.StartCalibration();
+            Shake(f, ref t, 4, 3000);
+            double peak = f.StopCalibration();
+            int ring = FilterHost.RadiusForVibration(peak);
+            f.RadiusPx = ring;
+            f.Reset();
+            int passed = Shake(f, ref t, 4, 3000);
+            Check("calibration sets a ring the same vibration stays inside (peak " + peak.ToString("0.0") + " -> " + ring + " px)",
+                peak > 3 && ring > peak && passed == 0);
+        }
+
+        private static void SettingsAreClamped()
+        {
+            var s = new Settings();
+            var patch = new Dictionary<string, object>();
+            patch["radiusPx"] = 9999;
+            patch["hideAfterMs"] = 1;
+            patch["enabled"] = false;
+            patch["unknown"] = "ignored";
+            s.Apply(patch);
+            Check("settings from the API are clamped", s.RadiusPx == Limits.RadiusMax && s.HideAfterMs == Limits.HideAfterMin && !s.Enabled);
+        }
+    }
+}

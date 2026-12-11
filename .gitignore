@@ -1,0 +1,12 @@
+node_modules
+*.log
+.DS_Store
+
+# Editor
+.claude
+.vscode/*
+!.vscode/extensions.json
+.idea
+
+# Build output: the app, generated sources, the installer
+/dist

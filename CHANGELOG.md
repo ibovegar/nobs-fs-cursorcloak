@@ -1,0 +1,19 @@
+# Changelog
+
+All notable changes to Nobs CursorCloak. Format: [Keep a Changelog](https://keepachangelog.com/).
+
+## [Unreleased]
+
+## [0.1.0] - 2026-12-11
+
+### Added
+
+- Holds the mouse cursor still against a motion rig's vibration while MSFS is in front; moving
+  the mouse on purpose moves the cursor as usual.
+- A circle diagram of the mouse's movement with the deadzone as a ring: drag it, turn the wheel
+  or use −/+ to set its radius; the vibration peak is shown as a dashed ring.
+- Calibrate: measures the vibration for 5 s and sets the ring just outside it.
+- Settings: hold again after, re-centre time, pass while a button is held, only while MSFS is
+  in front, start with Windows.
+- Tray icon (open, filter on/off, exit) and a Windows installer.
+- A local API for the Mouse page in Nobs SimTools.
