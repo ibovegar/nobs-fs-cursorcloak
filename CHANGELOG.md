@@ -12,6 +12,11 @@ All notable changes to Nobs CursorCloak. Format: [Keep a Changelog](https://keep
 - When the mouse moves past the ring, the dot stays on the ring's edge (the ring is dragged
   along), so a small move back brings it inside again instead of a long way back.
 
+### Fixed
+
+- The vibration peak (dashed ring) no longer jumps to the deadzone ring whenever you move the
+  mouse on purpose: the start of a deliberate move doesn't count as vibration.
+
 ## [0.1.0] - 2026-12-11
 
 ### Added

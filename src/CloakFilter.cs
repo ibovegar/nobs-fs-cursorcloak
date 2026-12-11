@@ -37,7 +37,13 @@ namespace NobsCursorCloak
         public const double FollowLag = 4.0;
         /// <summary>The vibration peak is the largest offset while holding, over this long.</summary>
         public const int PeakHoldMs = 2000;
-        private const int TrailSize = 1024;
+        /// <summary>
+        /// Held-back movement this soon before the cursor wakes is the start of a deliberate move,
+        /// not vibration: the vibration peak leaves it out.
+        /// </summary>
+        public const int WakeLeadMs = 200;
+        /// <summary>The trail kept: 4 s of a 1000 Hz mouse (the vibration peak reads 2 s of it).</summary>
+        private const int TrailSize = 4096;
 
         // Settings (written by any thread).
         public volatile int RadiusPx = 12;
@@ -56,8 +62,6 @@ namespace NobsCursorCloak
         // Stats (written by the hook thread, read by others).
         public long Blocked;
         public long Passed;
-        private double peak;
-        private int peakAt;
         private volatile bool calibrating;
         private double calibrationPeak;
 
@@ -123,7 +127,6 @@ namespace NobsCursorCloak
             }
             else if (!following)
             {
-                TrackPeak(t, dist);
                 if (dist > radius)
                 {
                     following = true;
@@ -180,19 +183,36 @@ namespace NobsCursorCloak
             }
         }
 
-        private void TrackPeak(int t, double dist)
-        {
-            if (dist >= peak || unchecked(t - peakAt) > PeakHoldMs)
-            {
-                peak = dist;
-                peakAt = t;
-            }
-        }
-
-        /// <summary>The largest offset while holding over the last ~2 s: how much the rig shakes the mouse.</summary>
+        /// <summary>
+        /// How much the rig shakes the mouse: the largest offset of the held-back movement over the
+        /// last 2 s, from the trail, leaving out the start of deliberate moves (the WakeLeadMs
+        /// before the cursor woke). Read by the window and the API, not on the hook thread.
+        /// </summary>
         public double VibrationPeak(int now)
         {
-            return unchecked(now - peakAt) > PeakHoldMs * 2 ? 0 : peak;
+            int head = trailHead;
+            int count = trailCount;
+            double peakSquared = 0;
+            bool anyPassed = false;
+            int nextPassedAt = 0;
+            for (int i = 0; i < count; i++)
+            {
+                int index = ((head - i) % TrailSize + TrailSize) % TrailSize;
+                int at = trailT[index];
+                int age = unchecked(now - at);
+                if (age > PeakHoldMs || age < -1000) break;
+                if (trailPassed[index])
+                {
+                    anyPassed = true;
+                    nextPassedAt = at;
+                    continue;
+                }
+                if (anyPassed && unchecked(nextPassedAt - at) <= WakeLeadMs) continue;
+                double x = trailX[index], y = trailY[index];
+                double d = x * x + y * y;
+                if (d > peakSquared) peakSquared = d;
+            }
+            return Math.Sqrt(peakSquared);
         }
 
         public void StartCalibration()

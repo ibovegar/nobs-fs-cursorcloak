@@ -386,33 +386,27 @@ namespace NobsCursorCloak.Ui
         }
 
         /// <summary>
-        /// Development: renders the window off-screen to a PNG, with a made-up trail (a shake
-        /// inside the ring, then a flick out of it), to check the look without a mouse.
+        /// Development: renders the window off-screen to a PNG, to check the look without a mouse.
+        /// The trail is the real filter's, fed a made-up motion: a shake inside the ring, then a
+        /// flick out of it (the dot then stays on the ring's edge, as in the app).
         /// </summary>
         public void Snapshot(string path)
         {
             lastStateKey = null;
             Tick();
-            var trail = new List<TrailPoint>();
+            var filter = new CloakFilter();
+            filter.RadiusPx = radius.Value;
             var random = new Random(3);
-            for (int i = 0; i < 30; i++)
+            int t = 1000, x = 0, y = 0;
+            for (int i = 0; i < 520; i++)
             {
-                var p = new TrailPoint();
-                p.X = (float)(random.NextDouble() * 10 - 5);
-                p.Y = (float)(random.NextDouble() * 6 - 3);
-                p.AgeMs = 700 - i * 18;
-                trail.Add(p);
+                int nx = random.Next(-4, 5), ny = random.Next(-2, 3);
+                filter.OnMove(++t, nx - x, ny - y);
+                x = nx;
+                y = ny;
             }
-            for (int i = 0; i < 8; i++)
-            {
-                var p = new TrailPoint();
-                p.X = 6 + i * 3.5f;
-                p.Y = -2 - i * 2.2f;
-                p.Passed = 6 + i * 3.5f > 10;
-                p.AgeMs = 160 - i * 20;
-                trail.Add(p);
-            }
-            diagram.SetMotion(trail, 6.4);
+            for (int i = 0; i < 90; i++) filter.OnMove(t += 2, 2, -1);
+            diagram.SetMotion(filter.CopyTrail(t, 700, 400), filter.VibrationPeak(t));
             using (var bitmap = new Bitmap(Width, Height))
             {
                 DrawToBitmap(bitmap, new Rectangle(0, 0, Width, Height));

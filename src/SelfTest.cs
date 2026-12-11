@@ -21,6 +21,7 @@ namespace NobsCursorCloak
             SlowAimingKeepsFollowing();
             HoldsAgainAfterStopping();
             TheDotStaysOnTheEdge();
+            AFlickIsNotVibration();
             SlowDriftNeverAddsUp();
             ButtonHeldPassesEverything();
             TrailIsThinnedOldestFirst();
@@ -120,6 +121,18 @@ namespace NobsCursorCloak
             f.OnMove(++t, -3, 0);
             Check("a 3 px move back brings it inside the ring (" + f.OffsetPx.ToString("0.0") + " px)",
                 f.OffsetPx < f.RadiusPx);
+        }
+
+        private static void AFlickIsNotVibration()
+        {
+            var f = NewFilter();
+            int t = 1000;
+            Shake(f, ref t, 3, 1000);
+            double shaking = f.VibrationPeak(t);
+            for (int i = 0; i < 30; i++) f.OnMove(t += 2, 2, 0);
+            double afterFlick = f.VibrationPeak(t);
+            Check("the vibration peak shows the shake (" + shaking.ToString("0.0") + " px), not a flick after it (" +
+                  afterFlick.ToString("0.0") + " px)", shaking >= 2.5 && shaking <= 4.5 && afterFlick <= shaking + 0.01);
         }
 
         private static void SlowDriftNeverAddsUp()
