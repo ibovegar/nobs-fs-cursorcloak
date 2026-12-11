@@ -20,6 +20,7 @@ namespace NobsCursorCloak
             AFlickWakesTheCursor();
             SlowAimingKeepsFollowing();
             HoldsAgainAfterStopping();
+            TheDotStaysOnTheEdge();
             SlowDriftNeverAddsUp();
             ButtonHeldPassesEverything();
             TrailIsThinnedOldestFirst();
@@ -104,6 +105,21 @@ namespace NobsCursorCloak
             Shake(f, ref t, 2, 3000);
             int passedLater = Shake(f, ref t, 2, 1000);
             Check("after stopping, vibration is held again", !f.Following && passedLater == 0);
+        }
+
+        private static void TheDotStaysOnTheEdge()
+        {
+            var f = NewFilter();
+            int t = 1000;
+            // A long, fast move to the right: 300 px in 100 ms.
+            for (int i = 0; i < 100; i++) f.OnMove(++t, 3, 0);
+            double afterMove = f.OffsetPx;
+            Check("after a 300 px move the dot sits on the ring's edge (" + afterMove.ToString("0.0") + " px)",
+                f.Following && afterMove <= f.RadiusPx + 0.01 && afterMove >= f.RadiusPx - 1);
+            // Then 3 px back to the left: inside the ring again.
+            f.OnMove(++t, -3, 0);
+            Check("a 3 px move back brings it inside the ring (" + f.OffsetPx.ToString("0.0") + " px)",
+                f.OffsetPx < f.RadiusPx);
         }
 
         private static void SlowDriftNeverAddsUp()

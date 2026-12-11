@@ -25,8 +25,9 @@ Read `README.md` for what it does and the layout.
 The hand point moves with every movement. The anchor follows it with time constant `RecentreMs`
 (×4 while following). The offset (hand − anchor) is the diagram's dot, and the deadzone is a
 circle of `RadiusPx` around the anchor. Holding: the dot is inside, so the movement is
-swallowed. Following: it left, so movements pass, until it has been inside again for
-`HideAfterMs`. Change the model in `CloakFilter.cs`, its checks in `SelfTest.cs`, and both
+swallowed. Following: it left, so movements pass; the dot is kept on the ring's
+edge (a push past it drags the anchor along), until `HideAfterMs` pass without a push past
+the edge. Change the model in `CloakFilter.cs`, its checks in `SelfTest.cs`, and both
 diagrams (`src/Ui/DeadzoneView.cs`, and SimTools' `pages/Mouse`) together.
 
 ## Workflow

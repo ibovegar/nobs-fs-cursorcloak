@@ -8,9 +8,11 @@
 //     of RadiusPx around the anchor (the ring).
 //   - Holding: while the dot stays inside the ring, every movement is swallowed and the
 //     cursor stays put. Vibration shakes the dot around the centre but never out of the ring.
-//   - Following: once the dot leaves the ring, movements pass and the cursor moves. The
-//     anchor then lags four times more, so slow, careful aiming keeps the dot outside the ring.
-//     After HideAfterMs with the dot back inside the ring, it holds again.
+//   - Following: once the dot leaves the ring, movements pass and the cursor moves. The dot
+//     stays on the ring's edge: a push past it drags the ring along, so moving back the other
+//     way brings the dot inside at once. The anchor re-centres four times slower then, so slow,
+//     careful aiming keeps pushing on the edge. After HideAfterMs without a push past the edge,
+//     it holds again.
 //
 // Threads: OnMove / OnButton run on the hook thread only. Settings are plain fields written
 // by other threads (single values, atomic on 64-bit); readers (window, API) read the stats
@@ -151,10 +153,31 @@ namespace NobsCursorCloak
                 }
             }
 
+            // Following, the dot never goes past the ring: a push beyond its edge drags the ring
+            // along (the anchor), so the dot stays on the edge and a small move brings it back in.
+            if (following && dist > radius)
+            {
+                double scale = radius / dist;
+                anchorX = handX - ox * scale;
+                anchorY = handY - oy * scale;
+                ox *= scale;
+                oy *= scale;
+            }
+
             if (pass) Passed++;
             else Blocked++;
             PushTrail(t, (float)ox, (float)oy, pass);
             return pass;
+        }
+
+        /// <summary>The dot's distance from the ring's centre now, px (for --self-test).</summary>
+        public double OffsetPx
+        {
+            get
+            {
+                double ox = handX - anchorX, oy = handY - anchorY;
+                return Math.Sqrt(ox * ox + oy * oy);
+            }
         }
 
         private void TrackPeak(int t, double dist)

@@ -9,6 +9,8 @@ All notable changes to Nobs CursorCloak. Format: [Keep a Changelog](https://keep
 - Wider window: the circle diagram fills the left and grows with the window, the settings sit
   in a column at the right.
 - New logo: the app, its tray icon, its window and the installer.
+- When the mouse moves past the ring, the dot stays on the ring's edge (the ring is dragged
+  along), so a small move back brings it inside again instead of a long way back.
 
 ## [0.1.0] - 2026-12-11
 

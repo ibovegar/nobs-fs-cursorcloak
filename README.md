@@ -53,9 +53,10 @@ the diagram:
 
 - **Holding**: while the dot stays inside the ring, the movement is swallowed. The cursor
   doesn't move, and MSFS sees nothing.
-- **Following**: once the dot leaves the ring, movements pass. The anchor then lags four times
-  more, so slow, careful aiming keeps the cursor moving. After *Hold again after* with the dot
-  back inside the ring, it holds again.
+- **Following**: once the dot leaves the ring, movements pass. The dot stays on the ring's
+  edge: pushing past it drags the ring along, so a small move the other way brings it back
+  inside. Slow, careful aiming keeps pushing on the edge, so the cursor keeps moving. After
+  *Hold again after* without a push past the edge, it holds again.
 
 Movement made by software (another tool, a VR controller laser) always passes.
 
