@@ -37,6 +37,9 @@ Solo developer: commit on `main`. **Push only when the user asks.** Before finis
 `pnpm typecheck`. A visible change: check it with `--snapshot`. Update `CHANGELOG.md` for
 changes a pilot would notice.
 
+Releases: bump `package.json`, date the CHANGELOG section, tag `v<version>` and push; CI builds
+and publishes the installer (`docs/releasing.md`, `pnpm release:check`).
+
 Installer tests: only a separate test install (`setup.exe /S /APPDIR=<temp>`, then its
 `uninstall.exe /S _?=<temp>`). It has its own registry key, no shortcuts and no autostart. A plain
 `/S` is the real install.

@@ -40,9 +40,12 @@ the desk), *Let everything through while a button is held*, *Only while MSFS is 
 
 ## Install
 
-Run `nobs-fs-cursorcloak_<version>_setup.exe`. It installs for your user only (no admin rights),
-in `%LOCALAPPDATA%\Programs\Nobs CursorCloak`, with Start menu and desktop shortcuts and an
-uninstaller in Settings > Apps. Settings are kept in `%LOCALAPPDATA%\Nobs CursorCloak`.
+Download `nobs-fs-cursorcloak_v<version>_setup.exe` from the latest
+[GitHub release](https://github.com/ibovegar/nobs-fs-cursorcloak/releases/latest) and run it. It
+installs for your user only (no admin rights), in `%LOCALAPPDATA%\Programs\Nobs CursorCloak`,
+with Start menu and desktop shortcuts and an uninstaller in Settings > Apps. Settings are kept
+in `%LOCALAPPDATA%\Nobs CursorCloak`. The installer is unsigned, so Windows SmartScreen may warn
+on first run: *More info → Run anyway*.
 
 ## How it works
 
@@ -73,6 +76,7 @@ pnpm install
 pnpm build        # dist/app/Nobs CursorCloak.exe, then runs its --self-test
 pnpm installer    # + dist/installer/nobs-fs-cursorcloak_<version>_setup.exe (needs NSIS)
 pnpm lint; pnpm typecheck
+pnpm release:check # before tagging a release (docs/releasing.md)
 pnpm icons        # after changing installer/assets/logo.svg: icon.png, icon.ico, installer bitmaps
 ```
 
@@ -91,5 +95,5 @@ src/
   SelfTest.cs       the filter's checks, run by the build
   Ui/               the window: Theme (Nobs colours), Controls, DeadzoneView (the diagram), MainForm
 installer/          NSIS installer; assets/logo.svg (the logo) → generate-icons.ps1 → the images
-scripts/            build-app.ts (csc + self-test), build-installer.ts
+scripts/            build-app.ts (csc + self-test), build-installer.ts, release-check.ts
 ```

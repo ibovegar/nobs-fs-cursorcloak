@@ -1,0 +1,121 @@
+name: Release
+
+# Builds the app and its Windows installer, and publishes the installer as a GitHub Release.
+# Step-by-step guide: docs/releasing.md.
+#
+# Triggers:
+#   - push a tag like `v0.2.0`              → release for that tag
+#   - run manually (Actions → Release)      → rebuild an EXISTING tag (e.g. after a CI fix)
+#
+# The first step (`pnpm release:check`) stops the run unless the tag matches the version in
+# package.json and CHANGELOG.md has a dated section for it.
+# Tags with a suffix (v0.3.0-beta.1) are published as prereleases.
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Existing tag to (re)build, e.g. v0.2.0'
+        required: true
+
+env:
+  TAG: ${{ inputs.tag || github.ref_name }}
+
+# One run per tag at a time; a re-run waits for the previous one.
+concurrency:
+  group: release-${{ inputs.tag || github.ref_name }}
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: windows-latest
+    permissions:
+      contents: write # create the release and upload its assets
+
+    steps:
+      # A manual run builds the tag's code, not whatever is on the default branch.
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.tag || github.ref }}
+
+      # Version comes from "packageManager" in package.json.
+      - name: Install pnpm
+        uses: pnpm/action-setup@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      # Fails fast on a version/tag mismatch or a missing changelog section.
+      # Also writes dist/release-notes.md (the release body).
+      - name: Release check
+        run: pnpm release:check ${{ env.TAG }}
+
+      # One step per check: in a multi-line pwsh `run`, only the LAST command's exit code
+      # fails the step.
+      - name: Lint
+        run: pnpm lint
+
+      - name: Typecheck
+        run: pnpm typecheck
+
+      # Find a makensis.exe that runs (installing NSIS if the runner image has none) and hand
+      # its full path to the installer script as MAKENSIS.
+      - name: Ensure NSIS
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          function Find-Makensis {
+            $candidates = @(
+              (Get-Command makensis.exe -CommandType Application -ErrorAction SilentlyContinue |
+                Select-Object -First 1 -ExpandProperty Source),
+              'C:\Program Files (x86)\NSIS\makensis.exe',
+              'C:\Program Files\NSIS\makensis.exe'
+            ) | Where-Object { $_ -and (Test-Path $_) }
+            foreach ($exe in $candidates) {
+              & $exe /VERSION | Out-Host
+              if ($LASTEXITCODE -eq 0) { return $exe }
+            }
+            return $null
+          }
+          $makensis = Find-Makensis
+          if (-not $makensis) {
+            choco install nsis -y --no-progress
+            $makensis = Find-Makensis
+          }
+          if (-not $makensis) { throw 'NSIS could not be found or installed' }
+          "MAKENSIS=$makensis" >> $env:GITHUB_ENV
+
+      # Compiles with the runner's built-in .NET Framework csc, runs the self-test, then NSIS.
+      - name: Build app + installer
+        run: pnpm installer
+
+      - name: Collect assets
+        id: assets
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $tag = $env:TAG
+          $setup = Get-ChildItem dist/installer/*_setup.exe | Select-Object -First 1
+          if (-not $setup) { throw 'No installer found in dist/installer' }
+          $setupOut = "dist/nobs-fs-cursorcloak_${tag}_setup.exe"
+          Move-Item $setup.FullName $setupOut -Force
+          "setup=$setupOut" >> $env:GITHUB_OUTPUT
+
+      - name: Create release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ env.TAG }}
+          name: Nobs CursorCloak ${{ env.TAG }}
+          body_path: dist/release-notes.md
+          prerelease: ${{ contains(env.TAG, '-') }}
+          files: ${{ steps.assets.outputs.setup }}

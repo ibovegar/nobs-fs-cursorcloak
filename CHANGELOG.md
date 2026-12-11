@@ -4,6 +4,8 @@ All notable changes to Nobs CursorCloak. Format: [Keep a Changelog](https://keep
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-11
+
 ### Changed
 
 - Wider window: the circle diagram fills the left and grows with the window, the settings sit
