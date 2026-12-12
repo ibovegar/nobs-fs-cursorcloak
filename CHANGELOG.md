@@ -4,6 +4,8 @@ All notable changes to Nobs CursorCloak. Format: [Keep a Changelog](https://keep
 
 ## [Unreleased]
 
+## [0.4.1] - 2026-12-12
+
 ### Changed
 
 - The settings' labels ("Filter on", "Radius" …) are semibold, so they stand out from their hints.
