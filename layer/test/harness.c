@@ -172,8 +172,51 @@ static int Live(const char* dll, int seconds)
     return 0;
 }
 
+/* ── --reload ───────────────────────────────────────────────────────────────────────── */
+
+static XrResult NegotiateWith(HMODULE layer)
+{
+    PFN_xrNegotiateLoaderApiLayerInterface negotiate =
+        (PFN_xrNegotiateLoaderApiLayerInterface)GetProcAddress(layer, "xrNegotiateLoaderApiLayerInterface");
+    if (!negotiate) return XR_ERROR_INITIALIZATION_FAILED;
+    XrNegotiateLoaderInfo info = { XR_LOADER_INTERFACE_STRUCT_LOADER_INFO, XR_LOADER_INFO_STRUCT_VERSION,
+        sizeof(XrNegotiateLoaderInfo), 1, 1, XR_MAKE_VERSION(1, 0, 0), XR_MAKE_VERSION(1, 1, 43) };
+    XrNegotiateApiLayerRequest request = { XR_LOADER_INTERFACE_STRUCT_API_LAYER_REQUEST,
+        XR_API_LAYER_INFO_STRUCT_VERSION, sizeof(XrNegotiateApiLayerRequest) };
+    return negotiate(&info, "XR_APILAYER_NOBS_cursorcloak", &request);
+}
+
+/*
+ * What MSFS's OpenXR loader does: load the layer, negotiate, unload it, load it again and
+ * negotiate again (several times). Then one call through this exe's import of GetRawInputData
+ * (an invalid handle: Windows answers -1). The layer that crashed MSFS (12 Dec) overflowed the
+ * stack here: the second copy took the first copy's hook for Windows' function.
+ */
+static int Reload(const char* dll)
+{
+    for (int round = 0; round < 3; round++)
+    {
+        HMODULE layer = LoadLibraryA(dll);
+        if (!layer)
+        {
+            printf("could not load %s (error %lu)\n", dll, GetLastError());
+            return 2;
+        }
+        XrResult result = NegotiateWith(layer);
+        BOOL freed = FreeLibrary(layer);
+        printf("round %d: negotiate %d, unloaded %s\n", round + 1, (int)result, freed ? "yes" : "no");
+        if (result != XR_SUCCESS) return 1;
+    }
+    BYTE data[64];
+    UINT size = sizeof(data);
+    UINT answer = GetRawInputData((HRAWINPUT)1, RID_INPUT, data, &size, sizeof(RAWINPUTHEADER));
+    printf("a call through the hook after reloading: answered %d, survived\n", (int)answer);
+    return 0;
+}
+
 int main(int argc, char** argv)
 {
+    if (argc >= 3 && strcmp(argv[1], "--reload") == 0) return Reload(argv[2]);
     if (argc >= 2 && strcmp(argv[1], "--trace") == 0) return Trace();
     if (argc >= 3 && strcmp(argv[1], "--layers") == 0) return Layers(argv[2]);
     if (argc >= 4 && strcmp(argv[1], "--live") == 0) return Live(argv[2], atoi(argv[3]));

@@ -224,9 +224,18 @@ static UINT FilterMouse(HRAWINPUT handle, RAWINPUT* input, UINT result)
     return result;
 }
 
+/* Windows' own GetRawInputData (user32), for the re-entry guard. */
+static GetRawInputDataFn g_user32GetRawInputData;
+/* This thread is inside the hook already. */
+static __declspec(thread) int t_inHook;
+
 static UINT WINAPI HookGetRawInputData(HRAWINPUT handle, UINT command, LPVOID data, PUINT size, UINT headerSize)
 {
+    /* Never call ourselves: entered again (a hook that leads back here), go to Windows directly. */
+    if (t_inHook) return g_user32GetRawInputData(handle, command, data, size, headerSize);
+    t_inHook = 1;
     UINT result = g_realGetRawInputData(handle, command, data, size, headerSize);
+    t_inHook = 0;
     if (command != RID_INPUT || data == NULL || result == (UINT)-1) return result;
     if (result < sizeof(RAWINPUTHEADER) + sizeof(RAWMOUSE)) return result;
     RAWINPUT* input = (RAWINPUT*)data;
@@ -261,9 +270,17 @@ static int PatchImport(HMODULE module, FARPROC real)
             }
             if (!match) continue;
 
+            ULONG_PTR current = thunk[i].u1.Function;
+            if (current == (ULONG_PTR)HookGetRawInputData)
+            {
+                /* Already ours: never take our own hook for the function it wraps. */
+                g_realGetRawInputData = (GetRawInputDataFn)real;
+                return 1;
+            }
             DWORD old;
             if (!VirtualProtect(&thunk[i].u1.Function, sizeof(ULONG_PTR), PAGE_READWRITE, &old)) return -1;
-            g_realGetRawInputData = (GetRawInputDataFn)thunk[i].u1.Function;
+            /* Windows' function, or another tool's hook in front of it: we call what was there. */
+            g_realGetRawInputData = (GetRawInputDataFn)current;
             thunk[i].u1.Function = (ULONG_PTR)HookGetRawInputData;
             VirtualProtect(&thunk[i].u1.Function, sizeof(ULONG_PTR), old, &old);
             return 1;
@@ -288,7 +305,23 @@ static void InstallHook(void)
     if (!IsTheSim()) return;
     HMODULE user32 = GetModuleHandleA("user32.dll");
     FARPROC real = user32 ? GetProcAddress(user32, "GetRawInputData") : NULL;
-    int done = real ? PatchImport(GetModuleHandleA(NULL), real) : 0;
+    if (!real) return;
+    g_user32GetRawInputData = (GetRawInputDataFn)real;
+
+    /*
+     * Pin this DLL in MSFS before the hook goes in: the OpenXR loader loads and unloads layers
+     * more than once, and MSFS's import must never point into an unloaded copy. Pinned, it stays
+     * until MSFS exits, and a later load is this same copy (the hook is in already).
+     */
+    HMODULE self;
+    if (!GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_PIN,
+            (LPCWSTR)(void*)HookGetRawInputData, &self))
+    {
+        g_hookResult = -1;
+        LogLine("could not stay loaded in MSFS: not filtering");
+        return;
+    }
+    int done = PatchImport(GetModuleHandleA(NULL), real);
     g_hookResult = done;
     char text[160];
     sprintf_s(text, sizeof(text), "loaded into MSFS (pid %lu): %s", GetCurrentProcessId(),

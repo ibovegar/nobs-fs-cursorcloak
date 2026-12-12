@@ -132,4 +132,18 @@ if (worst > 2) fail(`The C and C# filters' dots differ by up to ${worst / 1000} 
 console.log(
   `  ok    the C filter (VR layer) decides as the C# one: ${cLines.length} moves, the same`,
 )
+
+// MSFS's OpenXR loader loads and unloads a layer more than once. The layer must survive that:
+// on 12 Dec it crashed the sim (a stack overflow) when a second copy took the first copy's hook
+// for Windows' function. The harness reloads it as the loader does, then calls through the hook.
+const reload = spawnSync(harness, ['--reload', dll], { encoding: 'utf8', timeout: 30_000 })
+if (reload.status !== 0 || !(reload.stdout ?? '').includes('survived')) {
+  console.log((reload.stdout ?? '').trim())
+  fail(
+    `The layer does not survive being loaded again (exit ${reload.status}): it would crash MSFS.`,
+  )
+}
+console.log(
+  '  ok    the layer survives being loaded, unloaded and loaded again (as the OpenXR loader does)',
+)
 console.log(`✔ ${dll}`)
