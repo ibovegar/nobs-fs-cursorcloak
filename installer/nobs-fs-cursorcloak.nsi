@@ -3,8 +3,6 @@
 ; Installs, for the current user, the app (dist\app: "Nobs CursorCloak.exe", its .config and
 ; icon) in %LOCALAPPDATA%\Programs\Nobs CursorCloak, with Start menu and desktop shortcuts,
 ; optionally starts it with Windows, and registers an uninstaller under Settings > Apps.
-; The admin helper (for turning the mouse off) is set up from the app's window, not here; the
-; uninstaller removes it.
 ; Nothing goes into MSFS: the in-sim page is part of Nobs SimTools (optional).
 ;
 ; Build with `pnpm installer` (scripts/build-installer.ts), which passes:
@@ -219,9 +217,6 @@ FunctionEnd
 
 Section "Uninstall"
   ${If} $TestMode != "1"
-    ; The admin helper (turning the mouse off), if it was set up: removing it takes one UAC
-    ; prompt. A test install never touches it (it belongs to the real install).
-    ExecWait '"$INSTDIR\${APP_EXE}" --remove-helper-if-installed'
     DeleteRegValue HKCU "${RUN_KEY}" "${PRODUCT_NAME}"
     DeleteRegValue HKCU "${OPENXR_LAYERS_KEY}" "$INSTDIR\${LAYER_MANIFEST}"
     Delete "$SMPROGRAMS\${PRODUCT_NAME}.lnk"

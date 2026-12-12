@@ -70,7 +70,7 @@ const result = spawnSync(
     `/win32icon:${PATHS.icon}`,
     `/win32manifest:${join(PATHS.src, 'app.manifest')}`,
     '/reference:System.dll',
-    // Named pipes and their security, for the helper (src/Helper.cs).
+    // Memory-mapped files, shared with the VR layer (src/LayerLink.cs).
     '/reference:System.Core.dll',
     '/reference:System.Drawing.dll',
     '/reference:System.Windows.Forms.dll',

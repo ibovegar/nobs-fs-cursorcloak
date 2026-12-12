@@ -31,7 +31,7 @@ typedef struct NccShared
     int32_t hideAfterMs;         /* 20 */
     int32_t recentreMs;          /* 24 */
     int32_t passWhileButtonHeld; /* 28 */
-    int32_t swallowMode;         /* 32 0: report held-back movement as zero, 1: as a failed read */
+    int32_t swallowMode;         /* 32 unused (0): held-back movement reaches MSFS as zero */
     int32_t calibrating;         /* 36 1 while the app calibrates: the layer measures the peak */
     int32_t reserved0;           /* 40 */
     int32_t reserved1;           /* 44 */

@@ -214,11 +214,6 @@ static UINT FilterMouse(HRAWINPUT handle, RAWINPUT* input, UINT result)
     }
 
     if (pass) return result;
-    if (s->swallowMode == 1 && buttons == 0)
-    {
-        /* Held back, and nothing else in it: as if the packet couldn't be read. */
-        return (UINT)-1;
-    }
     mouse->lLastX = 0;
     mouse->lLastY = 0;
     return result;

@@ -5,8 +5,6 @@
 //   Nobs CursorCloak.exe                 start (in the tray) and show the window
 //   Nobs CursorCloak.exe --background    start in the tray only (Start with Windows)
 //   Nobs CursorCloak.exe --self-test     run the filter's checks, print them, exit 0 / 1
-//   --install-helper <SID>, --remove-helper (elevated), --remove-helper-if-installed (the
-//   uninstaller), --helper <SID> (the helper's task): see src/Helper.cs
 //
 // One copy at a time: starting it again shows the running copy's window.
 using System;
@@ -31,11 +29,6 @@ namespace NobsCursorCloak
                 if (args[i] == "--self-test") return SelfTest.Run();
                 if (args[i] == "--filter-trace") return SelfTest.FilterTrace();
                 if (args[i] == "--snapshot" && i + 1 < args.Length) return Snapshot(args[i + 1]);
-                // The helper (src/Helper.cs): run by its task, set up and removed elevated.
-                if (args[i] == "--helper" && i + 1 < args.Length) return HelperServer.Run(args[i + 1]);
-                if (args[i] == "--install-helper" && i + 1 < args.Length) return HelperSetup.Install(args[i + 1]);
-                if (args[i] == "--remove-helper") return HelperSetup.Remove();
-                if (args[i] == "--remove-helper-if-installed") return HelperSetup.RemoveIfInstalled();
                 if (args[i] == "--background") background = true;
             }
 

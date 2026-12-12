@@ -4,27 +4,22 @@ All notable changes to Nobs CursorCloak. Format: [Keep a Changelog](https://keep
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-12
+
 ### Added
 
-- The deadzone now works inside MSFS in VR: a small OpenXR layer holds back the rig's vibration
-  before the sim reads the mouse (MSFS reads the mouse's raw input, which the filter couldn't
-  reach before). On by default (*Filter inside MSFS (VR)*); the diagram and Calibrate show what
-  the sim receives.
-- Turn the mouse off: MSFS wakes its cursor on any movement the mouse reports, even movement
-  the filter holds back, so the mouse on the rig can now be turned off altogether while MSFS is
-  in front. Choose *By the button* (a button on your HOTAS or yoke turns it off and on) or
-  *When idle* (off by itself after a few seconds without a deliberate move; the button turns it
-  back on). Pick the button in the window: press *Pick*, then the button.
-- It takes admin rights to turn a mouse off: a one-time setup in the window (one UAC prompt)
-  installs a small helper, and the app itself still runs without admin rights. The mouse always
-  comes back on when MSFS leaves the front, the app exits or crashes, or the PC restarts.
-- The SimTools Mouse page shows it too: the mode, the wake button, and *Turn the mouse on / off*.
+- **The deadzone now works inside MSFS in VR.** MSFS reads the mouse's raw input, which the
+  filter couldn't reach, so the rig's vibration still woke the cursor. A small OpenXR layer (like
+  OpenXR Motion Compensation) now holds the vibration back inside the sim, before it reads the
+  mouse. On by default: *Filter inside MSFS (VR)*. With MSFS in VR, the diagram and Calibrate show
+  what the sim receives. No admin rights needed; it works alongside other OpenXR layers.
+- The installer asks you to close MSFS first (it uses the VR layer while it runs).
 
 ### Changed
 
-- The window is wider: a second column for turning the mouse off and the app's own settings.
 - The window's top is one line, what the filter is doing now; the logo and the title are gone
-  (the title bar has the name).
+  (the title bar has the name). Each column has a heading; the version and SimTools' connection
+  sit in the bottom-right corner.
 
 ### Fixed
 

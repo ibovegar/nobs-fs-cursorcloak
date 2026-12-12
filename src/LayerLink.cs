@@ -79,7 +79,7 @@ namespace NobsCursorCloak
             view.Write(OffHideAfter, s.HideAfterMs);
             view.Write(OffRecentre, s.RecentreMs);
             view.Write(OffPassWhileButton, s.PassWhileButtonHeld ? 1 : 0);
-            view.Write(OffSwallowMode, s.LayerSwallowMode);
+            view.Write(OffSwallowMode, 0); // held back = zero movement: enough, tested in the sim
             view.Write(OffEnabled, s.Enabled && s.VrLayer ? 1 : 0);
         }
 
