@@ -44,7 +44,9 @@ The hand point moves with every movement. The anchor follows it with time consta
 circle of `RadiusPx` around the anchor. Holding: the dot is inside, so the movement is
 swallowed. Following: it left, so movements pass; the dot is kept on the ring's
 edge (a push past it drags the anchor along), until `HideAfterMs` pass without a push past
-the edge. Change the model in `CloakFilter.cs`, its C port (`layer/src/filter.c`), its checks in
+the edge. The ring in use grows with turbulence (`Adaptive`: only shake counts, never a
+deliberate move, or the ring creeps up with use: `SelfTest` checks both), and what passes is
+smoothed by a 1€ filter (`SmoothingPct`). Change the model in `CloakFilter.cs`, its C port (`layer/src/filter.c`), its checks in
 `SelfTest.cs`, and both diagrams (`src/Ui/DeadzoneView.cs`, and SimTools' `pages/Mouse`)
 together.
 

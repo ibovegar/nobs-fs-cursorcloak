@@ -18,6 +18,7 @@ namespace NobsCursorCloak
         public const int HideAfterMax = 5000;
         public const int RecentreMin = 50;
         public const int RecentreMax = 2000;
+        public const int SmoothingMax = 100;
     }
 
     internal sealed class Settings
@@ -32,6 +33,10 @@ namespace NobsCursorCloak
         public int RecentreMs = 250;
         /// <summary>Never filter while a mouse button is held (dragging a knob or lever).</summary>
         public bool PassWhileButtonHeld = true;
+        /// <summary>The ring grows with turbulence, back to RadiusPx when it calms.</summary>
+        public bool Adaptive = true;
+        /// <summary>Steadier aim: 0 off, up to 100 % (how much what passes is smoothed).</summary>
+        public int SmoothingPct = 30;
         /// <summary>Start with Windows (a Run entry in the registry, not saved in the file).</summary>
         public bool StartWithWindows;
 
@@ -49,6 +54,8 @@ namespace NobsCursorCloak
             d["hideAfterMs"] = HideAfterMs;
             d["recentreMs"] = RecentreMs;
             d["passWhileButtonHeld"] = PassWhileButtonHeld;
+            d["adaptive"] = Adaptive;
+            d["smoothingPct"] = SmoothingPct;
             d["startWithWindows"] = StartWithWindows;
             return d;
         }
@@ -60,11 +67,13 @@ namespace NobsCursorCloak
             object v;
             if (patch.TryGetValue("enabled", out v) && v is bool) Enabled = (bool)v;
             if (patch.TryGetValue("passWhileButtonHeld", out v) && v is bool) PassWhileButtonHeld = (bool)v;
+            if (patch.TryGetValue("adaptive", out v) && v is bool) Adaptive = (bool)v;
             if (patch.TryGetValue("startWithWindows", out v) && v is bool) StartWithWindows = (bool)v;
             int n;
             if (TryInt(patch, "radiusPx", out n)) RadiusPx = n;
             if (TryInt(patch, "hideAfterMs", out n)) HideAfterMs = n;
             if (TryInt(patch, "recentreMs", out n)) RecentreMs = n;
+            if (TryInt(patch, "smoothingPct", out n)) SmoothingPct = n;
             Clamp();
         }
 
@@ -73,6 +82,7 @@ namespace NobsCursorCloak
             RadiusPx = Math.Max(Limits.RadiusMin, Math.Min(Limits.RadiusMax, RadiusPx));
             HideAfterMs = Math.Max(Limits.HideAfterMin, Math.Min(Limits.HideAfterMax, HideAfterMs));
             RecentreMs = Math.Max(Limits.RecentreMin, Math.Min(Limits.RecentreMax, RecentreMs));
+            SmoothingPct = Math.Max(0, Math.Min(Limits.SmoothingMax, SmoothingPct));
         }
 
         private static bool TryInt(IDictionary<string, object> patch, string key, out int value)

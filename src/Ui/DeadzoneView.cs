@@ -18,6 +18,8 @@ namespace NobsCursorCloak.Ui
     internal sealed class DeadzoneView : NobsControl
     {
         private int radiusPx = 12;
+        /// <summary>The ring in use now (grown in turbulence); drawn when wider than RadiusPx.</summary>
+        private int radiusNowPx;
         private double vibrationPx;
         private List<TrailPoint> trail = new List<TrailPoint>();
         private bool dragging;
@@ -43,6 +45,14 @@ namespace NobsCursorCloak.Ui
                 radiusPx = value;
                 Invalidate();
             }
+        }
+
+        /// <summary>The ring in use now, px (wider than RadiusPx in turbulence).</summary>
+        public void SetRadiusNow(int radius)
+        {
+            if (radiusNowPx == radius) return;
+            radiusNowPx = radius;
+            Invalidate();
         }
 
         public void SetMotion(List<TrailPoint> points, double vibration)
@@ -171,6 +181,18 @@ namespace NobsCursorCloak.Ui
             float hx = c.X + zr * 0.7071f, hy = c.Y + zr * 0.7071f, hr = 5.5f * s;
             using (var brush = new SolidBrush(Theme.Accent)) g.FillEllipse(brush, hx - hr, hy - hr, 2 * hr, 2 * hr);
 
+            // Grown in turbulence: the ring in use now, lighter, around the set one.
+            float zrNow = zr;
+            bool grown = radiusNowPx > radiusPx && !dragging;
+            if (grown)
+            {
+                zrNow = Math.Min(Limits.DiagramRangePx, radiusNowPx) * k;
+                using (var pen = new Pen(Theme.Alpha(Theme.Accent, 0.6), 1.5f * s))
+                {
+                    g.DrawEllipse(pen, c.X - zrNow, c.Y - zrNow, 2 * zrNow, 2 * zrNow);
+                }
+            }
+
             // The vibration peak, dashed.
             if (vibrationPx > 0.2)
             {
@@ -199,10 +221,11 @@ namespace NobsCursorCloak.Ui
 
             // The radius, under the ring; inside it, above its bottom, when that would leave the view.
             float labelH = 22 * s;
-            float labelY = c.Y + zr + 4 * s;
-            if (labelY + labelH > Height) labelY = c.Y + zr - 6 * s - labelH;
-            TextRenderer.DrawText(g, radiusPx + " px", Theme.Value,
-                new Rectangle((int)(c.X - 60 * s), (int)labelY, (int)(120 * s), (int)labelH),
+            float labelY = c.Y + zrNow + 4 * s;
+            if (labelY + labelH > Height) labelY = c.Y + zrNow - 6 * s - labelH;
+            string label = grown ? radiusPx + " → " + radiusNowPx + " px" : radiusPx + " px";
+            TextRenderer.DrawText(g, label, Theme.Value,
+                new Rectangle((int)(c.X - 90 * s), (int)labelY, (int)(180 * s), (int)labelH),
                 Theme.Accent, TextFormatFlags.HorizontalCenter | TextFormatFlags.Top);
         }
 

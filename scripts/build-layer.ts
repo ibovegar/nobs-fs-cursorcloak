@@ -118,19 +118,24 @@ const csLines = csTrace.stdout.trim().split(/\r?\n/)
 if (cLines.length !== csLines.length || cLines.length < 1000) {
   fail(`The filter traces differ in length: C ${cLines.length}, C# ${csLines.length} moves.`)
 }
+// Each line: move, passed, the dot (thousandths of a px), the deltas sent, the ring in use. The
+// moves pass and the ring grow alike; the dot may differ in the maths libraries' last bit, and a
+// smoothed delta by one count now and then (rounding at .5), made up on the next move.
 let worst = 0
+let sentOff = 0
 for (let i = 0; i < cLines.length; i++) {
-  const [ci, cPass, cx, cy] = (cLines[i] ?? '').split(' ').map(Number)
-  const [si, sPass, sx, sy] = (csLines[i] ?? '').split(' ').map(Number)
-  if (ci !== si || cPass !== sPass) {
+  const [ci, cPass, cx, cy, cox, coy, cr] = (cLines[i] ?? '').split(' ').map(Number)
+  const [si, sPass, sx, sy, sox, soy, sr] = (csLines[i] ?? '').split(' ').map(Number)
+  if (ci !== si || cPass !== sPass || cr !== sr) {
     fail(`The C and C# filters decide differently at move ${ci}: ${cLines[i]} / ${csLines[i]}`)
   }
-  // Thousandths of a px: the two maths libraries may differ in the last bit.
   worst = Math.max(worst, Math.abs((cx ?? 0) - (sx ?? 0)), Math.abs((cy ?? 0) - (sy ?? 0)))
+  sentOff = Math.max(sentOff, Math.abs((cox ?? 0) - (sox ?? 0)), Math.abs((coy ?? 0) - (soy ?? 0)))
 }
 if (worst > 2) fail(`The C and C# filters' dots differ by up to ${worst / 1000} px.`)
+if (sentOff > 1) fail(`The C and C# filters send deltas that differ by up to ${sentOff} counts.`)
 console.log(
-  `  ok    the C filter (VR layer) decides as the C# one: ${cLines.length} moves, the same`,
+  `  ok    the C filter (VR layer) decides as the C# one: ${cLines.length} moves, the same (ring grown, aim smoothed too)`,
 )
 
 // MSFS's OpenXR loader loads and unloads a layer more than once. The layer must survive that:

@@ -28,26 +28,31 @@
 /* The same scripted motion as SelfTest.FilterTrace (C#): change both together. */
 static int Trace(void)
 {
-    NccFilter f;
-    memset(&f, 0, sizeof(f));
-    NccFilterSettings s = { 10, 800, 250, 1 };
-    uint32_t seed = 12345, t = 1000;
-    for (int i = 0; i < 6000; i++)
+    /* Twice: as before, then with the ring growing in turbulence and the aim smoothed. */
+    for (int pass2 = 0; pass2 < 2; pass2++)
     {
-        seed = seed * 1103515245u + 12345u;
-        int r = (int)((seed >> 16) & 0x7fff);
-        int dx, dy;
-        int phase = (i / 500) % 4;
-        if (phase == 0) { dx = r % 9 - 4; dy = (r / 9) % 3 - 1; }          /* shake */
-        else if (phase == 1) { dx = 2 + r % 2; dy = -(r % 2); }           /* deliberate move */
-        else if (phase == 2) { dx = (i % 40 == 0) ? 1 : 0; dy = 0; }      /* slow drift */
-        else { dx = r % 21 - 10; dy = (r / 21) % 21 - 10; }               /* rough shake */
-        if (i == 3200) ncc_filter_button(&f, 1);
-        if (i == 3300) ncc_filter_button(&f, 0);
-        t += 1 + (uint32_t)(r % 3);
-        if (dx == 0 && dy == 0) continue;
-        int pass = ncc_filter_move(&f, &s, t, dx, dy);
-        printf("%d %d %lld %lld\n", i, pass, (long long)floor(f.dotX * 1000.0 + 0.5), (long long)floor(f.dotY * 1000.0 + 0.5));
+        static NccFilter f;
+        memset(&f, 0, sizeof(f));
+        NccFilterSettings s = { 10, 800, 250, 1, pass2, pass2 ? 60 : 0 };
+        uint32_t seed = 12345, t = 1000;
+        for (int i = 0; i < 6000; i++)
+        {
+            seed = seed * 1103515245u + 12345u;
+            int r = (int)((seed >> 16) & 0x7fff);
+            int dx, dy;
+            int phase = (i / 500) % 4;
+            if (phase == 0) { dx = r % 9 - 4; dy = (r / 9) % 3 - 1; }          /* shake */
+            else if (phase == 1) { dx = 2 + r % 2; dy = -(r % 2); }           /* deliberate move */
+            else if (phase == 2) { dx = (i % 40 == 0) ? 1 : 0; dy = 0; }      /* slow drift */
+            else { dx = r % 21 - 10; dy = (r / 21) % 21 - 10; }               /* rough shake */
+            if (i == 3200) ncc_filter_button(&f, 1);
+            if (i == 3300) ncc_filter_button(&f, 0);
+            t += 1 + (uint32_t)(r % 3);
+            if (dx == 0 && dy == 0) continue;
+            int pass = ncc_filter_move(&f, &s, t, dx, dy);
+            printf("%d %d %lld %lld %d %d %d\n", pass2 * 10000 + i, pass, (long long)floor(f.dotX * 1000.0 + 0.5),
+                (long long)floor(f.dotY * 1000.0 + 0.5), f.outX, f.outY, f.radiusNow);
+        }
     }
     return 0;
 }

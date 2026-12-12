@@ -15,6 +15,8 @@ namespace NobsCursorCloak
         /// <summary>The layer: waiting (MSFS isn't in VR), filtering, failed (it couldn't reach MSFS's mouse input).</summary>
         public string Layer;
         public double VibrationPx;
+        /// <summary>The ring in use now, px: the set one, or wider in turbulence (in MSFS).</summary>
+        public int RadiusNowPx;
         public long Blocked;
         public long Passed;
         public bool Calibrating;
@@ -141,6 +143,9 @@ namespace NobsCursorCloak
             status.State = !enabled ? "off" : !live ? "paused" : layer.Following ? "following" : "holding";
             var desk = deskFilter;
             status.VibrationPx = desk != null ? desk.VibrationPeak(now) : live ? layer.VibrationPeak(now) : 0;
+            int setRadius = store.Current.RadiusPx;
+            int layerRadius = layer.RadiusNow;
+            status.RadiusNowPx = live && layerRadius > setRadius ? layerRadius : setRadius;
             status.Blocked = layer.Blocked;
             status.Passed = layer.Passed;
             status.Calibrating = calibrating;

@@ -181,6 +181,8 @@ namespace NobsCursorCloak
             // "vrLayer", which SimTools 0.15.2 shows a switch for: that setting is gone).
             d["layer"] = status.Layer;
             d["vibrationPx"] = Math.Round(status.VibrationPx, 1);
+            // The ring in use now (grown in turbulence), px. Since 0.5.0.
+            d["radiusNowPx"] = status.RadiusNowPx;
             d["blocked"] = status.Blocked;
             d["passed"] = status.Passed;
             d["calibrating"] = status.Calibrating;
@@ -196,6 +198,7 @@ namespace NobsCursorCloak
             limits["hideAfterMax"] = Limits.HideAfterMax;
             limits["recentreMin"] = Limits.RecentreMin;
             limits["recentreMax"] = Limits.RecentreMax;
+            limits["smoothingMax"] = Limits.SmoothingMax;
             d["limits"] = limits;
 
 

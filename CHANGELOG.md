@@ -4,6 +4,16 @@ All notable changes to Nobs CursorCloak. Format: [Keep a Changelog](https://keep
 
 ## [Unreleased]
 
+### Added
+
+- **Grow the ring in turbulence** (on by default): when the rig shakes harder, the ring widens
+  to just outside the shake, and goes back to your size a few seconds after it calms. No more
+  setting the deadzone to the maximum before turbulent air. Your own moves never grow it.
+- **Steady aim** (30 % by default): while the cursor follows your hand, its movement is smoothed,
+  slow careful aiming most, so turbulence doesn't throw your aim off cockpit controls; fast moves
+  stay quick, and every count still arrives.
+- The diagram shows the grown ring too ("12 → 22 px").
+
 ## [0.4.1] - 2026-12-12
 
 ### Changed

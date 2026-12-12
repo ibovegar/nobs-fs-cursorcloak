@@ -7,9 +7,9 @@
 #pragma once
 #include <stdint.h>
 
-#define NCC_SHARED_NAME L"Local\\NobsCursorCloak.Layer"
+#define NCC_SHARED_NAME L"Local\\NobsCursorCloak.Layer.2"
 #define NCC_SHARED_MAGIC 0x4C43434Eu /* "NCCL" */
-#define NCC_SHARED_VERSION 1
+#define NCC_SHARED_VERSION 2
 #define NCC_TRAIL_SIZE 4096
 
 typedef struct NccTrailPoint
@@ -31,9 +31,9 @@ typedef struct NccShared
     int32_t hideAfterMs;         /* 20 */
     int32_t recentreMs;          /* 24 */
     int32_t passWhileButtonHeld; /* 28 */
-    int32_t swallowMode;         /* 32 unused (0): held-back movement reaches MSFS as zero */
+    int32_t adaptive;            /* 32 the ring grows with turbulence */
     int32_t calibrating;         /* 36 1 while the app calibrates: the layer measures the peak */
-    int32_t reserved0;           /* 40 */
+    int32_t smoothingPct;        /* 40 0: off, 1..100: how much what passes is smoothed */
     int32_t vrSession;           /* 44 written by the layer: 1 while MSFS runs a VR session */
 
     /* The layer's (written inside MSFS). */
@@ -46,7 +46,9 @@ typedef struct NccShared
     double calibrationPeak;      /* 80 */
     int32_t trailHead;           /* 88 index of the newest point, -1 before the first */
     int32_t trailCount;          /* 92 */
-    NccTrailPoint trail[NCC_TRAIL_SIZE]; /* 96 */
+    int32_t radiusNow;           /* 96 the ring in use now, px (grown in turbulence) */
+    int32_t reserved[7];         /* 100 */
+    NccTrailPoint trail[NCC_TRAIL_SIZE]; /* 128 */
 } NccShared;
 
-#define NCC_SHARED_SIZE (96 + NCC_TRAIL_SIZE * 16)
+#define NCC_SHARED_SIZE (128 + NCC_TRAIL_SIZE * 16)

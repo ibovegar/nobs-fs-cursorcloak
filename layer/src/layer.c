@@ -17,6 +17,7 @@
 // between packets; nothing is allocated per packet.
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
+#include <stddef.h>
 #include <stdio.h>
 #include <string.h>
 
@@ -57,6 +58,35 @@ static NccFilter g_filter;
 static int g_lastCalibrating;
 static HRAWINPUT g_lastPacket;
 static int g_lastPass = 1;
+static LONG g_lastOutX, g_lastOutY;
+
+/* The layout the app reads by these offsets (src/LayerLink.cs). */
+_Static_assert(offsetof(NccShared, adaptive) == 32, "shared layout");
+_Static_assert(offsetof(NccShared, smoothingPct) == 40, "shared layout");
+_Static_assert(offsetof(NccShared, vrSession) == 44, "shared layout");
+_Static_assert(offsetof(NccShared, layerPid) == 48, "shared layout");
+_Static_assert(offsetof(NccShared, radiusNow) == 96, "shared layout");
+_Static_assert(offsetof(NccShared, trail) == 128, "shared layout");
+_Static_assert(sizeof(NccShared) == NCC_SHARED_SIZE, "shared layout");
+
+/* ── Time: 1 ms steps (GetTickCount moves in 16 ms ones), on GetTickCount's scale ──────── */
+
+static LARGE_INTEGER g_qpcFrequency, g_qpcStart;
+static DWORD g_tickStart;
+
+/* Milliseconds on the system tick's scale (the app's trail ages), from the performance counter. */
+static DWORD NowMs(void)
+{
+    LARGE_INTEGER now;
+    if (g_qpcFrequency.QuadPart == 0)
+    {
+        QueryPerformanceFrequency(&g_qpcFrequency);
+        QueryPerformanceCounter(&g_qpcStart);
+        g_tickStart = GetTickCount();
+    }
+    QueryPerformanceCounter(&now);
+    return g_tickStart + (DWORD)((now.QuadPart - g_qpcStart.QuadPart) * 1000 / g_qpcFrequency.QuadPart);
+}
 
 /* ── Log (a few lines per session, into the app's log) ──────────────────────────────── */
 
@@ -170,7 +200,7 @@ static UINT FilterMouse(HRAWINPUT handle, RAWINPUT* input, UINT result)
     /* Software-made movement (no device), absolute movement (tablets, remote desktop): pass. */
     if (input->header.hDevice == NULL || (mouse->usFlags & MOUSE_MOVE_ABSOLUTE)) return result;
 
-    DWORD now = GetTickCount();
+    DWORD now = NowMs();
     volatile NccShared* s = App(now);
     if (!s) return result;
     s->vrSession = g_vrSession;
@@ -178,10 +208,13 @@ static UINT FilterMouse(HRAWINPUT handle, RAWINPUT* input, UINT result)
     if (!s->enabled || !g_vrSession) return result;
 
     /* MSFS may read the same packet twice: decide once. */
+    LONG outX = mouse->lLastX, outY = mouse->lLastY;
     int pass;
     if (handle == g_lastPacket)
     {
         pass = g_lastPass;
+        outX = g_lastOutX;
+        outY = g_lastOutY;
     }
     else
     {
@@ -211,7 +244,12 @@ static UINT FilterMouse(HRAWINPUT handle, RAWINPUT* input, UINT result)
             settings.hideAfterMs = s->hideAfterMs;
             settings.recentreMs = s->recentreMs;
             settings.passWhileButtonHeld = s->passWhileButtonHeld;
+            settings.adaptive = s->adaptive;
+            settings.smoothingPct = s->smoothingPct;
             pass = ncc_filter_move(&g_filter, &settings, now, mouse->lLastX, mouse->lLastY);
+            outX = g_filter.outX;
+            outY = g_filter.outY;
+            s->radiusNow = g_filter.radiusNow;
 
             if (pass) s->passed = s->passed + 1;
             else s->blocked = s->blocked + 1;
@@ -222,11 +260,13 @@ static UINT FilterMouse(HRAWINPUT handle, RAWINPUT* input, UINT result)
         }
         g_lastPacket = handle;
         g_lastPass = pass;
+        g_lastOutX = outX;
+        g_lastOutY = outY;
     }
 
-    if (pass) return result;
-    mouse->lLastX = 0;
-    mouse->lLastY = 0;
+    /* Held back: no movement. Passed: what the filter sends (smoothed when that is on). */
+    mouse->lLastX = pass ? outX : 0;
+    mouse->lLastY = pass ? outY : 0;
     return result;
 }
 

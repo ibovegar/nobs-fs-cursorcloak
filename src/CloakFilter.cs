@@ -13,6 +13,16 @@
 //     way brings the dot inside at once. The anchor re-centres four times slower then, so slow,
 //     careful aiming keeps pushing on the edge. After HideAfterMs without a push past the edge,
 //     it holds again.
+//   - Growing with turbulence (Adaptive): the ring in use is RadiusPx, or wider while the
+//     recent shake needs it (the same rule as Calibrate: 30 % and 1 px outside the shake, up to
+//     the largest ring), back to RadiusPx ShakeHoldMs after it calms. The shake is how far the
+//     dot jumps from its own recent average while holding (a slow deliberate move holds the dot
+//     at a steady offset: not shake), but not the last WakeLeadMs before the cursor wakes (the
+//     start of a deliberate move), plus a burst that woke the cursor but ended about where it
+//     began (a jolt: a deliberate move ends elsewhere). Nothing counts while a button is held.
+//   - Steadier aim (SmoothingPct): what passes is smoothed with a 1€ filter (an adaptive
+//     low-pass): slow, careful moves a lot (so turbulence doesn't throw the aim off), fast ones
+//     little (so they stay responsive). OutX / OutY are the deltas to send.
 //
 // Threads: OnMove / OnButton run on the hook thread only. Settings are plain fields written
 // by other threads (single values, atomic on 64-bit); readers (window, API) read the stats
@@ -44,12 +54,33 @@ namespace NobsCursorCloak
         public const int WakeLeadMs = 200;
         /// <summary>The trail kept: 4 s of a 1000 Hz mouse (the vibration peak reads 2 s of it).</summary>
         private const int TrailSize = 4096;
+        /// <summary>The largest ring (as Limits.RadiusMax): the ring never grows past it.</summary>
+        public const int LargestRadius = 50;
+        /// <summary>Growing with turbulence: the shake is kept in buckets this long...</summary>
+        public const int ShakeBucketMs = 50;
+        /// <summary>...and counts this long: the ring is back to RadiusPx this long after it calms.</summary>
+        public const int ShakeHoldMs = 4000;
+        private const int ShakeBuckets = 96;
+        /// <summary>The shake is the dot's distance from its own average over about this long.</summary>
+        public const int ShakeMeanMs = 300;
+        /// <summary>While following, the movement is judged (shake or deliberate) this often.</summary>
+        public const int ShakeWindowMs = 400;
+        /// <summary>Steadier aim: the 1€ filter's cutoff, Hz, at 1 % (the least) and 100 % (the most).</summary>
+        public const double SmoothLeastHz = 8.0;
+        public const double SmoothMostHz = 0.5;
+        /// <summary>The 1€ filter's speed coefficient: its cutoff rises this many Hz per count/s.</summary>
+        public const double SmoothBeta = 0.003;
+        /// <summary>The 1€ filter's speed estimate is smoothed at this cutoff, Hz.</summary>
+        public const double SmoothSpeedHz = 1.0;
 
         // Settings (written by any thread).
         public volatile int RadiusPx = 12;
         public volatile int RecentreMs = 250;
         public volatile int HideAfterMs = 800;
         public volatile bool PassWhileButtonHeld = true;
+        public volatile bool Adaptive;
+        /// <summary>0: off; 1..100: how much what passes is smoothed.</summary>
+        public volatile int SmoothingPct;
 
         // State (hook thread).
         private double handX, handY, anchorX, anchorY;
@@ -58,6 +89,27 @@ namespace NobsCursorCloak
         private bool hasLastT;
         private int lastOutside;
         private int buttonsDown;
+
+        // Growing with turbulence (hook thread).
+        private readonly double[] shakePeak = new double[ShakeBuckets];
+        private readonly int[] shakeStart = new int[ShakeBuckets];
+        private double joltPeak;
+        private int joltT;
+        private double episodeX, episodeY, episodePeak;
+        private double dotMeanX, dotMeanY;
+        private int windowT;
+        private double windowX, windowY, windowPath, windowMinX, windowMaxX, windowMinY, windowMaxY;
+        private bool windowButton;
+        private bool episodeButton;
+        private volatile int radiusNow = 12;
+
+        // Steadier aim (hook thread).
+        private bool smoothing;
+        private double smoothX, smoothY, speedX, speedY, sentX, sentY;
+        private int smoothT;
+
+        /// <summary>The deltas to send for the last move (smoothed; 0 when held back).</summary>
+        public int OutX, OutY;
 
         // Stats (written by the hook thread, read by others).
         public long Blocked;
@@ -75,6 +127,9 @@ namespace NobsCursorCloak
 
         public bool Following { get { return following; } }
 
+        /// <summary>The ring in use now, px: RadiusPx, or wider in turbulence (Adaptive).</summary>
+        public int RadiusNow { get { return radiusNow; } }
+
         /// <summary>Forget the motion so far (the hook was just installed, or settings reset).</summary>
         public void Reset()
         {
@@ -84,6 +139,103 @@ namespace NobsCursorCloak
             buttonsDown = 0;
             trailCount = 0;
             trailHead = -1;
+            Array.Clear(shakePeak, 0, ShakeBuckets);
+            joltPeak = 0;
+            dotMeanX = dotMeanY = 0;
+            smoothing = false;
+        }
+
+        /// <summary>The ring for a shake of this size: 30 % and 1 px outside it (as Calibrate).</summary>
+        public static int ShakeRadius(double shake)
+        {
+            return (int)Math.Ceiling(shake * 1.3 + 1);
+        }
+
+        /// <summary>The ring in use at t: RadiusPx, or wider while the recent shake needs it.</summary>
+        private int CurrentRadius(int t)
+        {
+            int set = Math.Max(1, RadiusPx);
+            if (!Adaptive) return set;
+            double shake = 0;
+            for (int i = 0; i < ShakeBuckets; i++)
+            {
+                int age = unchecked(t - shakeStart[i]);
+                if (age >= WakeLeadMs && age < ShakeHoldMs && shakePeak[i] > shake) shake = shakePeak[i];
+            }
+            int joltAge = unchecked(t - joltT);
+            if (joltPeak > shake && joltAge >= 0 && joltAge < ShakeHoldMs) shake = joltPeak;
+            if (shake <= 0) return set;
+            return Math.Max(set, Math.Min(LargestRadius, ShakeRadius(shake)));
+        }
+
+        /// <summary>The shake while holding, kept in 50 ms buckets.</summary>
+        private void RecordShake(int t, double offset)
+        {
+            int index = (int)(((uint)t / ShakeBucketMs) % ShakeBuckets);
+            int start = unchecked(t - (int)((uint)t % ShakeBucketMs));
+            if (shakeStart[index] != start)
+            {
+                shakeStart[index] = start;
+                shakePeak[index] = 0;
+            }
+            if (offset > shakePeak[index]) shakePeak[index] = offset;
+        }
+
+        /// <summary>
+        /// While following, every ShakeWindowMs: a stretch the hand travelled far in but ended
+        /// about where it began (net under a third of the path) was shake, the size of the box
+        /// it shook in. A deliberate move goes somewhere. Not while a button is held.
+        /// </summary>
+        private void FollowWindow(int t, int dx, int dy, bool first)
+        {
+            if (first || unchecked(t - windowT) >= ShakeWindowMs)
+            {
+                if (!first && !windowButton && windowPath > 0)
+                {
+                    double nx = handX - windowX, ny = handY - windowY;
+                    if (Math.Sqrt(nx * nx + ny * ny) * 3 < windowPath)
+                    {
+                        double w = (windowMaxX - windowMinX) / 2, h = (windowMaxY - windowMinY) / 2;
+                        double size = Math.Sqrt(w * w + h * h);
+                        if (size > joltPeak || unchecked(t - joltT) >= ShakeHoldMs) joltPeak = size;
+                        joltT = t;
+                    }
+                }
+                windowT = t;
+                windowX = windowMinX = windowMaxX = handX;
+                windowY = windowMinY = windowMaxY = handY;
+                windowPath = 0;
+                windowButton = false;
+                return;
+            }
+            windowPath += Math.Sqrt((double)dx * dx + (double)dy * dy);
+            if (handX < windowMinX) windowMinX = handX;
+            if (handX > windowMaxX) windowMaxX = handX;
+            if (handY < windowMinY) windowMinY = handY;
+            if (handY > windowMaxY) windowMaxY = handY;
+            if (buttonsDown > 0) windowButton = true;
+        }
+
+        /// <summary>The cursor woke: the last WakeLeadMs held were the start of a move, not shake.</summary>
+        private void ForgetRecentShake(int t)
+        {
+            for (int i = 0; i < ShakeBuckets; i++)
+            {
+                if (unchecked(t - shakeStart[i]) < WakeLeadMs + ShakeBucketMs) shakePeak[i] = 0;
+            }
+        }
+
+        /// <summary>The 1€ filter's smoothing factor for a step of dt seconds at cutoff Hz.</summary>
+        private static double Alpha(double dt, double cutoffHz)
+        {
+            double tau = 1.0 / (2 * Math.PI * cutoffHz);
+            return dt / (dt + tau);
+        }
+
+        /// <summary>Rounds half away from zero (as C's round, which the layer uses).</summary>
+        private static int RoundHalfAway(double value)
+        {
+            return (int)(value < 0 ? -Math.Floor(-value + 0.5) : Math.Floor(value + 0.5));
         }
 
         public void OnButton(bool down)
@@ -114,7 +266,9 @@ namespace NobsCursorCloak
             double ox = handX - anchorX;
             double oy = handY - anchorY;
             double dist = Math.Sqrt(ox * ox + oy * oy);
-            int radius = Math.Max(1, RadiusPx);
+            int radius = CurrentRadius(t);
+            radiusNow = radius;
+            bool wasFollowing = following;
 
             if (calibrating && dist > calibrationPeak) calibrationPeak = dist;
 
@@ -156,6 +310,47 @@ namespace NobsCursorCloak
                 }
             }
 
+            // Growing with turbulence: what was shake, and what a deliberate move.
+            if (!wasFollowing && following)
+            {
+                // Woke: the last moments held were this move's start. It begins where the hand was.
+                ForgetRecentShake(t);
+                episodeX = handX - dx;
+                episodeY = handY - dy;
+                episodePeak = 0;
+                episodeButton = false;
+            }
+            if (following)
+            {
+                // A jolt's size: how far the hand went from where the burst began.
+                double jx = handX - episodeX, jy = handY - episodeY;
+                double away = Math.Sqrt(jx * jx + jy * jy);
+                if (away > episodePeak) episodePeak = away;
+                if (buttonsDown > 0) episodeButton = true;
+                FollowWindow(t, dx, dy, !wasFollowing);
+            }
+            else if (wasFollowing)
+            {
+                // Held again: a burst that ended about where it began was a jolt, not a move.
+                double nx = handX - episodeX, ny = handY - episodeY;
+                if (!episodeButton && Math.Sqrt(nx * nx + ny * ny) <= radius)
+                {
+                    if (episodePeak > joltPeak || unchecked(t - joltT) >= ShakeHoldMs) joltPeak = episodePeak;
+                    joltT = t;
+                }
+            }
+            else if (buttonsDown == 0)
+            {
+                // Holding: the shake is how far the dot jumps from where it has been lately (a
+                // steady offset, a slow deliberate move, is not shake).
+                double km = 1.0 - Math.Exp(-dt / (double)ShakeMeanMs);
+                dotMeanX += (ox - dotMeanX) * km;
+                dotMeanY += (oy - dotMeanY) * km;
+                double sx = ox - dotMeanX, sy = oy - dotMeanY;
+                RecordShake(t, Math.Sqrt(sx * sx + sy * sy));
+            }
+            if (following) dotMeanX = dotMeanY = 0;
+
             // Following, the dot never goes past the ring: a push beyond its edge drags the ring
             // along (the anchor), so the dot stays on the edge and a small move brings it back in.
             if (following && dist > radius)
@@ -167,10 +362,57 @@ namespace NobsCursorCloak
                 oy *= scale;
             }
 
+            Smooth(t, dx, dy, pass, !wasFollowing && following);
+
             if (pass) Passed++;
             else Blocked++;
             PushTrail(t, (float)ox, (float)oy, pass);
             return pass;
+        }
+
+        /// <summary>
+        /// Steadier aim: what passes goes through a 1€ filter (an adaptive low-pass on the hand's
+        /// position, its cutoff rising with speed), sent as whole counts with the rest carried.
+        /// </summary>
+        private void Smooth(int t, int dx, int dy, bool pass, bool woke)
+        {
+            int pct = SmoothingPct;
+            if (!pass)
+            {
+                OutX = OutY = 0;
+                smoothing = false;
+                return;
+            }
+            if (pct <= 0)
+            {
+                OutX = dx;
+                OutY = dy;
+                smoothing = false;
+                return;
+            }
+            if (!smoothing || woke)
+            {
+                // From where the hand was: the cursor starts where it stood.
+                smoothing = true;
+                smoothX = sentX = handX - dx;
+                smoothY = sentY = handY - dy;
+                speedX = speedY = 0;
+                smoothT = t;
+            }
+            double dt = Math.Max(1, unchecked(t - smoothT)) / 1000.0;
+            smoothT = t;
+            double a = Alpha(dt, SmoothSpeedHz);
+            speedX += a * (dx / dt - speedX);
+            speedY += a * (dy / dt - speedY);
+            double speed = Math.Sqrt(speedX * speedX + speedY * speedY);
+            double least = SmoothLeastHz * Math.Pow(SmoothMostHz / SmoothLeastHz, Math.Min(100, pct) / 100.0);
+            a = Alpha(dt, least + SmoothBeta * speed);
+            smoothX += a * (handX - smoothX);
+            smoothY += a * (handY - smoothY);
+            OutX = RoundHalfAway(smoothX - sentX);
+            OutY = RoundHalfAway(smoothY - sentY);
+            sentX += OutX;
+            sentY += OutY;
         }
 
         /// <summary>The dot after the last move, as the trail holds it (for --filter-trace).</summary>

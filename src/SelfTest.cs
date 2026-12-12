@@ -27,6 +27,11 @@ namespace NobsCursorCloak
             TrailIsThinnedOldestFirst();
             CalibrationPicksARingOutsideTheVibration();
             SettingsAreClamped();
+            TheRingGrowsInTurbulence();
+            AJoltGrowsTheRing();
+            DeliberateMovesDontGrowTheRing();
+            SmoothingSteadiesTheAim();
+            SmoothingOffSendsWhatCame();
 
             output.WriteLine(failures == 0 ? "self-test: all checks passed" : "self-test: " + failures + " check(s) FAILED");
             output.Flush();
@@ -40,30 +45,37 @@ namespace NobsCursorCloak
         /// </summary>
         public static int FilterTrace()
         {
-            var f = new CloakFilter();
-            f.RadiusPx = 10;
-            f.HideAfterMs = 800;
-            f.RecentreMs = 250;
-            f.PassWhileButtonHeld = true;
             var lines = new System.Text.StringBuilder();
-            uint seed = 12345, t = 1000;
-            for (int i = 0; i < 6000; i++)
+            // Twice: as before, then with the ring growing in turbulence and the aim smoothed.
+            for (int pass2 = 0; pass2 < 2; pass2++)
             {
-                seed = unchecked(seed * 1103515245u + 12345u);
-                int r = (int)((seed >> 16) & 0x7fff);
-                int dx, dy;
-                int phase = (i / 500) % 4;
-                if (phase == 0) { dx = r % 9 - 4; dy = (r / 9) % 3 - 1; }
-                else if (phase == 1) { dx = 2 + r % 2; dy = -(r % 2); }
-                else if (phase == 2) { dx = i % 40 == 0 ? 1 : 0; dy = 0; }
-                else { dx = r % 21 - 10; dy = (r / 21) % 21 - 10; }
-                if (i == 3200) f.OnButton(true);
-                if (i == 3300) f.OnButton(false);
-                t += 1 + (uint)(r % 3);
-                if (dx == 0 && dy == 0) continue;
-                bool pass = f.OnMove(unchecked((int)t), dx, dy);
-                lines.Append(i).Append(' ').Append(pass ? 1 : 0).Append(' ')
-                    .Append(Thousandths(f.LastDotX)).Append(' ').Append(Thousandths(f.LastDotY)).Append('\n');
+                var f = new CloakFilter();
+                f.RadiusPx = 10;
+                f.HideAfterMs = 800;
+                f.RecentreMs = 250;
+                f.PassWhileButtonHeld = true;
+                f.Adaptive = pass2 == 1;
+                f.SmoothingPct = pass2 == 1 ? 60 : 0;
+                uint seed = 12345, t = 1000;
+                for (int i = 0; i < 6000; i++)
+                {
+                    seed = unchecked(seed * 1103515245u + 12345u);
+                    int r = (int)((seed >> 16) & 0x7fff);
+                    int dx, dy;
+                    int phase = (i / 500) % 4;
+                    if (phase == 0) { dx = r % 9 - 4; dy = (r / 9) % 3 - 1; }
+                    else if (phase == 1) { dx = 2 + r % 2; dy = -(r % 2); }
+                    else if (phase == 2) { dx = i % 40 == 0 ? 1 : 0; dy = 0; }
+                    else { dx = r % 21 - 10; dy = (r / 21) % 21 - 10; }
+                    if (i == 3200) f.OnButton(true);
+                    if (i == 3300) f.OnButton(false);
+                    t += 1 + (uint)(r % 3);
+                    if (dx == 0 && dy == 0) continue;
+                    bool pass = f.OnMove(unchecked((int)t), dx, dy);
+                    lines.Append(pass2 * 10000 + i).Append(' ').Append(pass ? 1 : 0).Append(' ')
+                        .Append(Thousandths(f.LastDotX)).Append(' ').Append(Thousandths(f.LastDotY)).Append(' ')
+                        .Append(f.OutX).Append(' ').Append(f.OutY).Append(' ').Append(f.RadiusNow).Append('\n');
+                }
             }
             Console.Out.Write(lines.ToString());
             Console.Out.Flush();
@@ -238,6 +250,114 @@ namespace NobsCursorCloak
             patch["unknown"] = "ignored";
             s.Apply(patch);
             Check("settings from the API are clamped", s.RadiusPx == Limits.RadiusMax && s.HideAfterMs == Limits.HideAfterMin && !s.Enabled);
+        }
+
+        private static CloakFilter NewAdaptive()
+        {
+            var f = NewFilter();
+            f.RadiusPx = 6;
+            f.Adaptive = true;
+            return f;
+        }
+
+        private static void TheRingGrowsInTurbulence()
+        {
+            var f = NewAdaptive();
+            int t = 1000;
+            Shake(f, ref t, 2, 2000);
+            bool calm = f.RadiusNow == 6;
+            Shake(f, ref t, 9, 1500);
+            int passedOnce = Shake(f, ref t, 9, 2000);
+            int grown = f.RadiusNow;
+            var fixedRing = NewFilter();
+            fixedRing.RadiusPx = 6;
+            int t2 = 1000;
+            Shake(fixedRing, ref t2, 2, 2000);
+            Shake(fixedRing, ref t2, 9, 1500);
+            int passedFixed = Shake(fixedRing, ref t2, 9, 2000);
+            Shake(f, ref t, 1, 5000);
+            Check("in turbulence the ring grows (6 -> " + grown + " px) and holds what a fixed ring lets through (" +
+                  passedOnce + " vs " + passedFixed + " moves), and is back to 6 px when it calms (" + f.RadiusNow + ")",
+                calm && grown > 10 && passedOnce == 0 && passedFixed > 100 && f.RadiusNow == 6);
+        }
+
+        private static void AJoltGrowsTheRing()
+        {
+            var f = NewAdaptive();
+            int t = 1000;
+            Shake(f, ref t, 1, 1000);
+            // A jolt: 20 px out and straight back, then still.
+            for (int i = 0; i < 4; i++) f.OnMove(++t, 5, 0);
+            for (int i = 0; i < 4; i++) f.OnMove(++t, -5, 0);
+            Shake(f, ref t, 1, 1500);
+            Check("a jolt that woke the cursor and came back grows the ring (6 -> " + f.RadiusNow + " px)",
+                f.RadiusNow >= 20);
+        }
+
+        private static void DeliberateMovesDontGrowTheRing()
+        {
+            var f = NewAdaptive();
+            f.RadiusPx = 10;
+            int t = 1000;
+            for (int round = 0; round < 8; round++)
+            {
+                Shake(f, ref t, 1, 600);
+                // A deliberate move: quick (40 px in 40 ms) or slow (40 px over 2 s).
+                int ms = round % 2 == 0 ? 40 : 2000;
+                for (int i = 0; i < ms; i++) f.OnMove(++t, i % (ms / 40) == 0 ? 1 : 0, 0);
+                Shake(f, ref t, 1, 1200);
+            }
+            Check("quick and slow deliberate moves never grow the ring (it stays " + f.RadiusNow + " px)",
+                f.RadiusNow == 10);
+        }
+
+        private static void SmoothingSteadiesTheAim()
+        {
+            int rawTurns, smoothTurns, sentX;
+            AimThroughTurbulence(0, out rawTurns, out sentX);
+            AimThroughTurbulence(70, out smoothTurns, out sentX);
+            Check("steadier aim: aiming through turbulence turns back " + smoothTurns + " times instead of " + rawTurns +
+                  ", and still arrives (" + sentX + " of 320 px)",
+                smoothTurns * 5 < rawTurns && Math.Abs(sentX - 320) <= 3);
+        }
+
+        /// <summary>A slow aim (20 px, then 300 px in 1 s) shaken by turbulence; counts how often the cursor turns back.</summary>
+        private static void AimThroughTurbulence(int smoothing, out int turns, out int sentX)
+        {
+            var f = NewFilter();
+            f.SmoothingPct = smoothing;
+            var random = new Random(11);
+            int t = 1000, shake = 0, lastSign = 0;
+            turns = 0;
+            sentX = 0;
+            f.OnMove(++t, 20, 0); // wake the cursor: its 20 px arrive too
+            for (int i = 0; i < 1500; i++)
+            {
+                int target = i < 1000 ? random.Next(-6, 7) : 0;
+                int dx = (i < 1000 && i % 10 < 3 ? 1 : 0) + target - shake;
+                shake = target;
+                if (f.OnMove(++t, dx, 0))
+                {
+                    sentX += f.OutX;
+                    int sign = Math.Sign(f.OutX);
+                    if (sign != 0 && lastSign != 0 && sign != lastSign) turns++;
+                    if (sign != 0) lastSign = sign;
+                }
+            }
+        }
+
+        private static void SmoothingOffSendsWhatCame()
+        {
+            var f = NewFilter();
+            int t = 1000;
+            bool same = true;
+            for (int i = 0; i < 50; i++)
+            {
+                bool pass = f.OnMove(t += 2, 3, -2);
+                if (pass && (f.OutX != 3 || f.OutY != -2)) same = false;
+                if (!pass && (f.OutX != 0 || f.OutY != 0)) same = false;
+            }
+            Check("with smoothing off, what passes is sent exactly as it came", same);
         }
     }
 }

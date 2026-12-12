@@ -29,6 +29,8 @@ namespace NobsCursorCloak.Ui
         private readonly Label calibrationText = new Label();
         private readonly SwitchRow enabled = new SwitchRow();
         private readonly SwitchRow buttonHeld = new SwitchRow();
+        private readonly SwitchRow adaptive = new SwitchRow();
+        private readonly StepperRow smoothing = new StepperRow();
         private readonly StepperRow hideAfter = new StepperRow();
         private readonly StepperRow recentre = new StepperRow();
         private readonly SwitchRow startWithWindows = new SwitchRow();
@@ -153,6 +155,16 @@ namespace NobsCursorCloak.Ui
             buttonHeld.Text = "Let everything through while a button is held";
             buttonHeld.Hint = "For dragging knobs, levers and the camera.";
             AddRow(buttonHeld, 46, 4);
+            adaptive.Text = "Grow the ring in turbulence";
+            adaptive.Hint = "Wider while the rig shakes harder, back to the set size a few seconds after.";
+            AddRow(adaptive, 46, 4);
+            smoothing.Text = "Steady aim";
+            smoothing.Hint = "Smooths the cursor while it moves, so turbulence doesn't throw your aim.";
+            smoothing.Minimum = 0;
+            smoothing.Maximum = Limits.SmoothingMax;
+            smoothing.Step = 10;
+            smoothing.Unit = "%";
+            AddRow(smoothing, 52, 4);
 
             hideAfter.Text = "Hold again after";
             hideAfter.Hint = "How long the cursor follows after you stop moving.";
@@ -292,6 +304,8 @@ namespace NobsCursorCloak.Ui
             recentre.ValueChanged += (s, e) => Save(x => x.RecentreMs = recentre.Value);
             enabled.CheckedChanged += (s, e) => Save(x => x.Enabled = enabled.Checked);
             buttonHeld.CheckedChanged += (s, e) => Save(x => x.PassWhileButtonHeld = buttonHeld.Checked);
+            adaptive.CheckedChanged += (s, e) => Save(x => x.Adaptive = adaptive.Checked);
+            smoothing.ValueChanged += (s, e) => Save(x => x.SmoothingPct = smoothing.Value);
             startWithWindows.CheckedChanged += (s, e) => Save(x => x.StartWithWindows = startWithWindows.Checked);
             calibrate.Click += (s, e) => host.Calibrate();
         }
@@ -311,6 +325,8 @@ namespace NobsCursorCloak.Ui
             recentre.Value = s.RecentreMs;
             enabled.Checked = s.Enabled;
             buttonHeld.Checked = s.PassWhileButtonHeld;
+            adaptive.Checked = s.Adaptive;
+            smoothing.Value = s.SmoothingPct;
             startWithWindows.Checked = s.StartWithWindows;
             applying = false;
             lastStateKey = null;
@@ -320,6 +336,7 @@ namespace NobsCursorCloak.Ui
         {
             var status = host.Status();
             diagram.SetMotion(host.Trail(700, 400), status.VibrationPx);
+            diagram.SetRadiusNow(status.RadiusNowPx);
 
             string key = status.State + "|" + status.Layer + "|" + status.Calibrating + "|" +
                          (status.CalibrationRemainingMs / 1000) + "|" + status.CalibrationResult + "|" + api.ClientConnected +
@@ -420,6 +437,7 @@ namespace NobsCursorCloak.Ui
             Tick();
             var filter = new CloakFilter();
             filter.RadiusPx = radius.Value;
+            filter.Adaptive = adaptive.Checked;
             var random = new Random(3);
             int t = 1000, x = 0, y = 0;
             for (int i = 0; i < 520; i++)
@@ -431,6 +449,7 @@ namespace NobsCursorCloak.Ui
             }
             for (int i = 0; i < 90; i++) filter.OnMove(t += 2, 2, -1);
             diagram.SetMotion(filter.CopyTrail(t, 700, 400), filter.VibrationPeak(t));
+            diagram.SetRadiusNow(filter.RadiusNow);
             using (var bitmap = new Bitmap(Width, Height))
             {
                 DrawToBitmap(bitmap, new Rectangle(0, 0, Width, Height));

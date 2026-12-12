@@ -29,20 +29,20 @@ namespace NobsCursorCloak
 
     internal sealed class LayerLink : IDisposable
     {
-        public const string MapName = @"Local\NobsCursorCloak.Layer";
+        public const string MapName = @"Local\NobsCursorCloak.Layer.2";
         public const string ManifestFile = "nobs-cursorcloak-layer.json";
         private const string ImplicitLayersKey = @"SOFTWARE\Khronos\OpenXR\1\ApiLayers\Implicit";
         public const uint Magic = 0x4C43434E;
-        public const int Version = 1;
+        public const int Version = 2;
         public const int TrailSize = 4096;
-        public const int Size = 96 + TrailSize * 16;
+        public const int Size = 128 + TrailSize * 16;
 
         // Offsets: layer/src/shared.h.
         private const int OffMagic = 0, OffVersion = 4, OffAppPid = 8, OffEnabled = 12, OffRadius = 16,
-            OffHideAfter = 20, OffRecentre = 24, OffPassWhileButton = 28, OffSwallowMode = 32,
-            OffCalibrating = 36, OffVrSession = 44, OffLayerPid = 48, OffHooked = 52, OffLastPacket = 56, OffFollowing = 60,
+            OffHideAfter = 20, OffRecentre = 24, OffPassWhileButton = 28, OffAdaptive = 32,
+            OffCalibrating = 36, OffSmoothing = 40, OffVrSession = 44, OffLayerPid = 48, OffHooked = 52, OffLastPacket = 56, OffFollowing = 60,
             OffBlocked = 64, OffPassed = 72, OffCalibrationPeak = 80, OffTrailHead = 88,
-            OffTrailCount = 92, OffTrail = 96;
+            OffTrailCount = 92, OffRadiusNow = 96, OffTrail = 128;
 
         private readonly MemoryMappedFile map;
         private readonly MemoryMappedViewAccessor view;
@@ -79,7 +79,8 @@ namespace NobsCursorCloak
             view.Write(OffHideAfter, s.HideAfterMs);
             view.Write(OffRecentre, s.RecentreMs);
             view.Write(OffPassWhileButton, s.PassWhileButtonHeld ? 1 : 0);
-            view.Write(OffSwallowMode, 0); // held back = zero movement: enough, tested in the sim
+            view.Write(OffAdaptive, s.Adaptive ? 1 : 0);
+            view.Write(OffSmoothing, s.SmoothingPct);
             view.Write(OffEnabled, s.Enabled ? 1 : 0);
         }
 
@@ -124,6 +125,9 @@ namespace NobsCursorCloak
         public bool VrSession { get { return view != null && view.ReadInt32(OffVrSession) != 0; } }
 
         public bool Following { get { return view != null && view.ReadInt32(OffFollowing) != 0; } }
+
+        /// <summary>The ring in use in MSFS now, px (grown in turbulence), 0 before the first move.</summary>
+        public int RadiusNow { get { return view == null ? 0 : view.ReadInt32(OffRadiusNow); } }
         public long Blocked { get { return view == null ? 0 : view.ReadInt64(OffBlocked); } }
         public long Passed { get { return view == null ? 0 : view.ReadInt64(OffPassed); } }
 

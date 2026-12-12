@@ -33,6 +33,15 @@ centre, to scale (the edge is 50 px of movement). Outside VR it shows only a cal
   measured. With MSFS in VR it measures what the sim receives; at the desk it reads the mouse's
   raw input for those 5 s (the same counts MSFS reads; it only reads, nothing is held back).
 
+- **Grow the ring in turbulence** (on): while the rig shakes harder, the ring widens to just
+  outside the shake, the same way Calibrate sets it, and goes back to your set size about 4 s
+  after it calms. The diagram then shows a second, lighter ring and "12 → 22 px". Only shake
+  counts: the start of a deliberate move, a move that goes somewhere, and anything while a button
+  is held never grow it, so it doesn't creep up with use.
+- **Steady aim** (30 %): while the cursor follows your hand, its movement is smoothed with a 1€
+  filter: slow, careful aiming a lot (so turbulence doesn't throw it off), fast moves little (so
+  they stay quick). Every count still arrives. 0 % sends the movement as it came.
+
 Other settings: *Filter on* (takes effect at once, also mid-flight), *Hold again after* (how
 long the cursor keeps following after you stop), *Re-centre time* (how quickly the deadzone
 catches up with a slow drift, such as the rig tilting the desk), *Let everything through while a
