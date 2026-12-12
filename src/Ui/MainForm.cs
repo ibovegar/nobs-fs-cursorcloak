@@ -108,6 +108,7 @@ namespace NobsCursorCloak.Ui
         private readonly List<Row> settingsColumn = new List<Row>();
         private readonly List<Row> mouseColumn = new List<Row>();
         private readonly Label diagramTitle = new Label();
+        private readonly Label versionLabel = new Label();
 
         private int S(int value)
         {
@@ -182,6 +183,10 @@ namespace NobsCursorCloak.Ui
             recentre.Step = 50;
             recentre.Unit = "ms";
             AddRow(recentre, 52, 4);
+            counts.ForeColor = Theme.TextDim;
+            counts.Font = Theme.Small;
+            counts.TextAlign = ContentAlignment.MiddleRight;
+            AddRow(counts, 22, 10);
 
             // The second column: turning the mouse off, then the app's own settings.
             AddMouseRow(MakeLabel("Turn the mouse off", Theme.Section, Theme.Text), HeadingH, 0);
@@ -212,26 +217,14 @@ namespace NobsCursorCloak.Ui
             startWithWindows.Hint = "Starts in the tray, ready before you fly.";
             AddMouseRow(startWithWindows, 46, 10);
 
-            AddMouseRow(Separator(), 1, 10);
-
-            // SimTools' connection at the left, the counts at the right, on one line.
-            var footer = new Panel();
-            footer.BackColor = Theme.Card;
+            // The bottom-right corner, on one line: SimTools' connection, then the version.
             simTools.Text = "SimTools";
-            simTools.Dock = DockStyle.Left;
-            simTools.Width = S(230);
-            simTools.AlignLeft = true;
-            counts.ForeColor = Theme.TextDim;
-            counts.Font = Theme.Small;
-            counts.TextAlign = ContentAlignment.MiddleRight;
-            counts.Dock = DockStyle.Fill;
-            footer.Controls.Add(counts);
-            footer.Controls.Add(simTools);
-            AddMouseRow(footer, 28, 10);
-
-            var versionLabel = MakeLabel("Version " + version + (api.StartError != null ? "  ·  " + api.StartError : ""),
-                Theme.Small, api.StartError != null ? Theme.Danger : Theme.TextDim);
-            AddMouseRow(versionLabel, 22, 4);
+            content.Controls.Add(simTools);
+            versionLabel.Text = "Version " + version + (api.StartError != null ? "  ·  " + api.StartError : "");
+            versionLabel.Font = Theme.Small;
+            versionLabel.ForeColor = api.StartError != null ? Theme.Danger : Theme.TextDim;
+            versionLabel.TextAlign = ContentAlignment.MiddleRight;
+            content.Controls.Add(versionLabel);
 
             LayoutContent();
         }
@@ -267,6 +260,15 @@ namespace NobsCursorCloak.Ui
 
             PlaceHeader();
             int top = S(HeaderTop + HeaderH + 18);
+
+            // The bottom-right corner: the version at the right, SimTools' pill before it.
+            int footerH = S(28);
+            int footerY = h - edge - footerH;
+            int versionW = TextRenderer.MeasureText(versionLabel.Text, versionLabel.Font).Width + S(4);
+            int footerRight = w - S(SideEdge);
+            versionLabel.SetBounds(footerRight - versionW, footerY, versionW, footerH);
+            int pillW = S(220);
+            simTools.SetBounds(footerRight - versionW - S(14) - pillW, footerY, pillW, footerH);
 
             // The two settings columns, at the right.
             int mouseW = S(MouseWidth);
