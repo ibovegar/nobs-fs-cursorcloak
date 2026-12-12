@@ -82,11 +82,11 @@ namespace NobsCursorCloak.Ui
         private const int MinWidth = 1220;
         private const int MinHeight = 680;
         private const int Edge = 24;
-        /// <summary>The margin at the right, wider than the others.</summary>
-        private const int RightEdge = 48;
+        /// <summary>The margins at the left and the right, wider than at the top and bottom.</summary>
+        private const int SideEdge = 48;
         /// <summary>Between the diagram and the hint under it.</summary>
         private const int HintGap = 18;
-        private const int ColumnGap = 64;
+        private const int ColumnGap = 40;
         private const int RightWidth = 400;
         private const int MouseGap = 40;
         private const int MouseWidth = 380;
@@ -263,13 +263,14 @@ namespace NobsCursorCloak.Ui
             int w = content.ClientSize.Width;
             int h = content.ClientSize.Height;
             int edge = S(Edge);
+            int left = S(SideEdge);
 
             PlaceHeader();
             int top = S(HeaderTop + HeaderH + 18);
 
             // The two settings columns, at the right.
             int mouseW = S(MouseWidth);
-            int mouseX = w - S(RightEdge) - mouseW;
+            int mouseX = w - S(SideEdge) - mouseW;
             PlaceColumn(mouseColumn, mouseX, top, mouseW);
             int rightW = S(RightWidth);
             int rightX = mouseX - S(MouseGap) - rightW;
@@ -277,12 +278,12 @@ namespace NobsCursorCloak.Ui
 
             // The diagram, as large as the space at the left allows, centred in it.
             // Its heading on the same line as the columns' headings.
-            int leftW = rightX - S(ColumnGap) - edge;
-            diagramTitle.SetBounds(edge, top, leftW, S(HeadingH));
+            int leftW = rightX - S(ColumnGap) - left;
+            diagramTitle.SetBounds(left, top, leftW, S(HeadingH));
             int diagramTop = top + S(HeadingH + 8);
             int availableH = h - diagramTop - S(HintGap + HintH) - edge;
             int size = Math.Max(S(SmallestDiagram), Math.Min(leftW, availableH));
-            int x = edge + Math.Max(0, (leftW - size) / 2);
+            int x = left + Math.Max(0, (leftW - size) / 2);
             diagram.SetBounds(x, diagramTop, size, size);
             diagramHint.SetBounds(x, diagramTop + size + S(HintGap), size, S(HintH));
         }
@@ -290,11 +291,11 @@ namespace NobsCursorCloak.Ui
         /// <summary>One line across the top: the state pill (as wide as its text), then what it means.</summary>
         private void PlaceHeader()
         {
-            int edge = S(Edge);
+            int left = S(SideEdge);
             int pillW = Math.Min(S(PillW), TextRenderer.MeasureText(statePill.Text.ToUpperInvariant(), Theme.Label).Width + S(28));
-            statePill.SetBounds(edge, S(HeaderTop), pillW, S(HeaderH));
-            int textX = edge + pillW + S(12);
-            stateText.SetBounds(textX, S(HeaderTop), Math.Max(0, content.ClientSize.Width - S(RightEdge) - textX), S(HeaderH));
+            statePill.SetBounds(left, S(HeaderTop), pillW, S(HeaderH));
+            int textX = left + pillW + S(12);
+            stateText.SetBounds(textX, S(HeaderTop), Math.Max(0, content.ClientSize.Width - S(SideEdge) - textX), S(HeaderH));
         }
 
         private void PlaceColumn(List<Row> column, int x, int top, int width)
