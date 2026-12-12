@@ -4,6 +4,15 @@ All notable changes to Nobs CursorCloak. Format: [Keep a Changelog](https://keep
 
 ## [Unreleased]
 
+### Changed
+
+- The settings' labels ("Filter on", "Radius" …) are semibold, so they stand out from their hints.
+
+### Fixed
+
+- Calibrate works in the app again without MSFS: at the desk it reads the mouse for the 5 s (it
+  only reads it) and sets the ring just outside the vibration. In VR it still measures in MSFS.
+
 ## [0.4.0] - 2026-12-12
 
 ### Changed

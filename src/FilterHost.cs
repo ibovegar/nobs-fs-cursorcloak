@@ -1,7 +1,7 @@
 // The app's side of the filter. The filtering itself happens only inside MSFS, during its VR
 // session, in the OpenXR layer (layer/): this side gives it the settings and reads back what it
 // sees, for the window's diagram, the API and Calibrate (LayerLink, shared memory). The mouse is
-// never touched anywhere else: no hook, no thread, nothing running while the sim isn't in VR.
+// never held back anywhere else. Calibrating at the desk reads it (RawMouse) for those 5 s only.
 using System;
 using System.Collections.Generic;
 using System.Threading;
@@ -35,6 +35,9 @@ namespace NobsCursorCloak
         private int calibrationStartedAt;
         private volatile bool calibrating;
         private volatile string calibrationResult;
+        /// <summary>A calibration at the desk (MSFS not in VR): its filter and the raw mouse reader.</summary>
+        private volatile CloakFilter deskFilter;
+        private RawMouse deskReader;
 
         public FilterHost(SettingsStore store)
         {
@@ -62,27 +65,52 @@ namespace NobsCursorCloak
         }
 
         /// <summary>
-        /// Measure the vibration MSFS receives for 5 s (hands off the mouse), then set the ring just
-        /// outside it. Needs MSFS in VR.
+        /// Measure the vibration for 5 s (hands off the mouse), then set the ring just outside it.
+        /// With MSFS in VR: what the sim receives (the layer). At the desk: the mouse's raw input,
+        /// only read (RawMouse), the same counts MSFS reads.
         /// </summary>
         public void Calibrate()
         {
             if (calibrating) return;
             calibrationResult = null;
-            if (!Live)
+            calibrationStartedAt = Environment.TickCount;
+            if (Live)
             {
-                calibrationResult = "Start MSFS in VR first: the vibration is measured inside the sim.";
-                return;
+                layer.StartCalibration();
+            }
+            else
+            {
+                // At the desk: read the mouse (only read it) for the 5 s, through a filter of our own.
+                var filter = new CloakFilter();
+                var s = store.Current;
+                filter.RadiusPx = s.RadiusPx;
+                filter.HideAfterMs = s.HideAfterMs;
+                filter.RecentreMs = s.RecentreMs;
+                filter.PassWhileButtonHeld = s.PassWhileButtonHeld;
+                filter.StartCalibration();
+                deskFilter = filter;
+                deskReader = new RawMouse(filter);
+                deskReader.Start();
             }
             calibrating = true;
-            calibrationStartedAt = Environment.TickCount;
-            layer.StartCalibration();
             calibrationTimer = new Timer(_ => FinishCalibration(), null, CalibrationMs, Timeout.Infinite);
         }
 
         private void FinishCalibration()
         {
-            double peak = layer.StopCalibration();
+            var filter = deskFilter;
+            double peak;
+            if (filter != null)
+            {
+                peak = filter.StopCalibration();
+                deskReader.Stop();
+                deskReader = null;
+                deskFilter = null;
+            }
+            else
+            {
+                peak = layer.StopCalibration();
+            }
             calibrating = false;
             if (calibrationTimer != null) calibrationTimer.Dispose();
             calibrationTimer = null;
@@ -111,7 +139,8 @@ namespace NobsCursorCloak
             var status = new FilterStatus();
             status.Layer = !layer.Loaded ? "waiting" : layer.Hooked != 1 ? "failed" : layer.VrSession ? "filtering" : "waiting";
             status.State = !enabled ? "off" : !live ? "paused" : layer.Following ? "following" : "holding";
-            status.VibrationPx = live ? layer.VibrationPeak(now) : 0;
+            var desk = deskFilter;
+            status.VibrationPx = desk != null ? desk.VibrationPeak(now) : live ? layer.VibrationPeak(now) : 0;
             status.Blocked = layer.Blocked;
             status.Passed = layer.Passed;
             status.Calibrating = calibrating;
@@ -124,6 +153,8 @@ namespace NobsCursorCloak
 
         public List<TrailPoint> Trail(int windowMs, int maxPoints)
         {
+            var desk = deskFilter;
+            if (desk != null) return desk.CopyTrail(Environment.TickCount, windowMs, maxPoints);
             if (!Live) return new List<TrailPoint>();
             return layer.Trail(Environment.TickCount, windowMs, maxPoints);
         }
@@ -131,6 +162,7 @@ namespace NobsCursorCloak
         public void Dispose()
         {
             if (calibrationTimer != null) calibrationTimer.Dispose();
+            if (deskReader != null) deskReader.Stop();
             // The layer in MSFS lets everything through from now on.
             layer.Dispose();
         }

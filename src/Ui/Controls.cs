@@ -117,10 +117,10 @@ namespace NobsCursorCloak.Ui
 
             int textW = (int)(Width - trackW - 12 * s);
             bool hasHint = !string.IsNullOrEmpty(Hint);
-            int labelH = TextRenderer.MeasureText(Text, Theme.Body).Height;
+            int labelH = TextRenderer.MeasureText(Text, Theme.RowLabel).Height;
             int hintH = hasHint ? TextRenderer.MeasureText(g, Hint, Theme.Small, new Size(textW, 1000), TextFormatFlags.WordBreak).Height : 0;
             int top = (Height - labelH - hintH) / 2;
-            TextRenderer.DrawText(g, Text, Theme.Body, new Rectangle(0, top, textW, labelH), Theme.Text,
+            TextRenderer.DrawText(g, Text, Theme.RowLabel, new Rectangle(0, top, textW, labelH), Theme.Text,
                 TextFormatFlags.Left | TextFormatFlags.EndEllipsis);
             if (hasHint)
             {
@@ -254,10 +254,10 @@ namespace NobsCursorCloak.Ui
 
             int textW = (int)(minusRect.Left - 10 * s);
             bool hasHint = !string.IsNullOrEmpty(Hint);
-            int labelH = TextRenderer.MeasureText(Text, Theme.Body).Height;
+            int labelH = TextRenderer.MeasureText(Text, Theme.RowLabel).Height;
             int hintH = hasHint ? TextRenderer.MeasureText(g, Hint, Theme.Small, new Size(textW, 1000), TextFormatFlags.WordBreak).Height : 0;
             int y = (Height - labelH - hintH) / 2;
-            TextRenderer.DrawText(g, Text, Theme.Body, new Rectangle(0, y, textW, labelH), Theme.Text,
+            TextRenderer.DrawText(g, Text, Theme.RowLabel, new Rectangle(0, y, textW, labelH), Theme.Text,
                 TextFormatFlags.Left | TextFormatFlags.EndEllipsis);
             if (hasHint)
             {

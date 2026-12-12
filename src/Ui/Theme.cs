@@ -28,6 +28,8 @@ namespace NobsCursorCloak.Ui
         public static readonly Color Danger = Color.FromArgb(0xFF, 0x8A, 0x7A);
 
         public static readonly Font Body = new Font("Segoe UI", 9.75f);
+        /// <summary>A setting row's label ("Filter on"): the body size, semibold.</summary>
+        public static readonly Font RowLabel = new Font("Segoe UI Semibold", 9.75f);
         public static readonly Font Small = new Font("Segoe UI", 8.5f);
         public static readonly Font Label = new Font("Segoe UI Semibold", 8f);
         public static readonly Font Title = new Font("Segoe UI Semibold", 13f);

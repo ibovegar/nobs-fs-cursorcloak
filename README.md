@@ -21,16 +21,17 @@ back. Move the mouse on purpose and the cursor follows as usual; stop, and it is
 ![The window](docs/window.png)
 
 The diagram shows the mouse's movement as MSFS receives it in VR, around the deadzone's
-centre, to scale (the edge is 50 px of movement). It shows nothing while MSFS isn't in VR.
+centre, to scale (the edge is 50 px of movement). Outside VR it shows only a calibration.
 
 - **Pink ring: the deadzone.** Movement that stays inside it is held back. Drag the ring, turn
   the mouse wheel over it, or use −/+ to change its radius.
 - **Dashed amber ring: the vibration peak**, the largest shake of the last couple of seconds.
   Keep the pink ring just outside it.
 - **Dots: the last 0.7 s of movement.** Grey dots were held back; pink ones moved the cursor.
-- **Calibrate**: with MSFS in VR and the rig running, take your hand off the mouse and press it
-  (in the window or on SimTools' Mouse page). Five seconds later the ring is set just outside
-  the vibration MSFS received.
+- **Calibrate**: with the rig running, take your hand off the mouse and press it (in the window
+  or on SimTools' Mouse page). Five seconds later the ring is set just outside the vibration it
+  measured. With MSFS in VR it measures what the sim receives; at the desk it reads the mouse's
+  raw input for those 5 s (the same counts MSFS reads; it only reads, nothing is held back).
 
 Other settings: *Filter on* (takes effect at once, also mid-flight), *Hold again after* (how
 long the cursor keeps following after you stop), *Re-centre time* (how quickly the deadzone
