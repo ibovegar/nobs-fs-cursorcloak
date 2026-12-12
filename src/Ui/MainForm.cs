@@ -29,6 +29,7 @@ namespace NobsCursorCloak.Ui
         private readonly Label calibrationText = new Label();
         private readonly SwitchRow enabled = new SwitchRow();
         private readonly SwitchRow simOnly = new SwitchRow();
+        private readonly SwitchRow vrLayer = new SwitchRow();
         private readonly SwitchRow buttonHeld = new SwitchRow();
         private readonly StepperRow hideAfter = new StepperRow();
         private readonly StepperRow recentre = new StepperRow();
@@ -165,6 +166,9 @@ namespace NobsCursorCloak.Ui
             simOnly.Text = "Only while MSFS is in front";
             simOnly.Hint = "Elsewhere the mouse is untouched (this window excepted, for tuning).";
             AddRow(simOnly, 46, 4);
+            vrLayer.Text = "Filter inside MSFS (VR)";
+            vrLayer.Hint = LayerHint("waiting");
+            AddRow(vrLayer, 52, 6);
             buttonHeld.Text = "Let everything through while a button is held";
             buttonHeld.Hint = "For dragging knobs, levers and the camera.";
             AddRow(buttonHeld, 46, 4);
@@ -344,6 +348,7 @@ namespace NobsCursorCloak.Ui
             recentre.ValueChanged += (s, e) => Save(x => x.RecentreMs = recentre.Value);
             enabled.CheckedChanged += (s, e) => Save(x => x.Enabled = enabled.Checked);
             simOnly.CheckedChanged += (s, e) => Save(x => x.SimOnly = simOnly.Checked);
+            vrLayer.CheckedChanged += (s, e) => Save(x => x.VrLayer = vrLayer.Checked);
             buttonHeld.CheckedChanged += (s, e) => Save(x => x.PassWhileButtonHeld = buttonHeld.Checked);
             startWithWindows.CheckedChanged += (s, e) => Save(x => x.StartWithWindows = startWithWindows.Checked);
             calibrate.Click += (s, e) => host.Calibrate();
@@ -396,6 +401,7 @@ namespace NobsCursorCloak.Ui
             recentre.Value = s.RecentreMs;
             enabled.Checked = s.Enabled;
             simOnly.Checked = s.SimOnly;
+            vrLayer.Checked = s.VrLayer;
             buttonHeld.Checked = s.PassWhileButtonHeld;
             startWithWindows.Checked = s.StartWithWindows;
             mouseOffMode.Selected = s.MouseOff;
@@ -509,7 +515,7 @@ namespace NobsCursorCloak.Ui
                          "|" + status.MouseOff + "|" + status.Helper + "|" + status.HelperInstalled + "|" + status.HelperError +
                          "|" + status.MouseOffBlocker + "|" + status.WakePresent + "|" + status.PickingWakeButton + "|" +
                          (status.PickRemainingMs / 1000) + "|" + status.Mice + "|" + helperBusy + "|" + helperMessage +
-                         "|" + status.HelperVersion;
+                         "|" + status.HelperVersion + "|" + status.Layer;
             if (key == lastStateKey)
             {
                 counts.Text = Counts(status);
@@ -518,6 +524,8 @@ namespace NobsCursorCloak.Ui
             lastStateKey = key;
 
             ShowMouseOff(status, store.Current);
+            vrLayer.Hint = LayerHint(status.Layer);
+            vrLayer.Invalidate();
             statePill.Text = status.MouseOff ? "Mouse off" : StateLabel(status.State);
             statePill.Tone = status.MouseOff ? Theme.Warning : Theme.StateColor(status.State);
             stateText.Text = status.MouseOff
@@ -532,6 +540,18 @@ namespace NobsCursorCloak.Ui
             simTools.Text = api.ClientConnected ? "SimTools connected" : "SimTools not open";
             simTools.Tone = api.ClientConnected ? Theme.Success : Theme.TextDim;
             counts.Text = Counts(status);
+        }
+
+        /// <summary>The VR layer's state, under its switch.</summary>
+        private static string LayerHint(string layer)
+        {
+            switch (layer)
+            {
+                case "filtering": return "Filtering inside MSFS: the sim gets only what passes the ring.";
+                case "failed": return "Loaded in MSFS, but it couldn't reach the sim's mouse input (see the log).";
+                case "off": return "Off: in VR, MSFS sees every movement.";
+                default: return "Starts with MSFS's VR (an OpenXR layer). Restart MSFS after turning it on.";
+            }
         }
 
         private static string Counts(FilterStatus status)

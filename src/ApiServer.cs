@@ -218,6 +218,9 @@ namespace NobsCursorCloak
             limits["mouseOffAfterMax"] = Limits.MouseOffAfterMax;
             d["limits"] = limits;
 
+            // The VR layer (filtering inside MSFS): off, waiting, filtering, failed. Since 0.3.0.
+            d["vrLayer"] = status.Layer;
+
             // Turning the mouse off (settings.mouseOff); absent in versions before 0.3.0.
             var mouse = new Dictionary<string, object>();
             mouse["off"] = status.MouseOff;

@@ -41,6 +41,48 @@ namespace NobsCursorCloak
             return failures == 0 ? 0 : 1;
         }
 
+        /// <summary>
+        /// `--filter-trace`: the filter on a scripted motion, one line per move ("i pass dotX dotY",
+        /// the dot in thousandths of a px). The VR layer's C filter prints the same for the same
+        /// motion (layer/test/harness.c --trace) and the build compares the two: change both together.
+        /// </summary>
+        public static int FilterTrace()
+        {
+            var f = new CloakFilter();
+            f.RadiusPx = 10;
+            f.HideAfterMs = 800;
+            f.RecentreMs = 250;
+            f.PassWhileButtonHeld = true;
+            var lines = new System.Text.StringBuilder();
+            uint seed = 12345, t = 1000;
+            for (int i = 0; i < 6000; i++)
+            {
+                seed = unchecked(seed * 1103515245u + 12345u);
+                int r = (int)((seed >> 16) & 0x7fff);
+                int dx, dy;
+                int phase = (i / 500) % 4;
+                if (phase == 0) { dx = r % 9 - 4; dy = (r / 9) % 3 - 1; }
+                else if (phase == 1) { dx = 2 + r % 2; dy = -(r % 2); }
+                else if (phase == 2) { dx = i % 40 == 0 ? 1 : 0; dy = 0; }
+                else { dx = r % 21 - 10; dy = (r / 21) % 21 - 10; }
+                if (i == 3200) f.OnButton(true);
+                if (i == 3300) f.OnButton(false);
+                t += 1 + (uint)(r % 3);
+                if (dx == 0 && dy == 0) continue;
+                bool pass = f.OnMove(unchecked((int)t), dx, dy);
+                lines.Append(i).Append(' ').Append(pass ? 1 : 0).Append(' ')
+                    .Append(Thousandths(f.LastDotX)).Append(' ').Append(Thousandths(f.LastDotY)).Append('\n');
+            }
+            Console.Out.Write(lines.ToString());
+            Console.Out.Flush();
+            return 0;
+        }
+
+        private static long Thousandths(float value)
+        {
+            return (long)Math.Floor(value * 1000.0 + 0.5);
+        }
+
         private static void Check(string name, bool ok)
         {
             output.WriteLine((ok ? "  ok    " : "  FAIL  ") + name);

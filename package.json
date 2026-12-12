@@ -8,12 +8,12 @@
     "node": ">=22.18"
   },
   "scripts": {
-    "build": "node scripts/build-app.ts",
-    "test": "node scripts/build-app.ts",
+    "build": "node scripts/build-app.ts && node scripts/build-layer.ts",
+    "test": "node scripts/build-app.ts && node scripts/build-layer.ts",
     "typecheck": "tsc --noEmit -p scripts",
     "lint": "biome check .",
     "format": "biome check --write .",
-    "installer": "node scripts/build-app.ts && node scripts/build-installer.ts",
+    "installer": "node scripts/build-app.ts && node scripts/build-layer.ts && node scripts/build-installer.ts",
     "release:check": "node scripts/release-check.ts",
     "icons": "powershell -ExecutionPolicy Bypass -NoProfile -File installer/generate-icons.ps1"
   },

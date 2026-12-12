@@ -34,7 +34,11 @@ SetCompressor /SOLID lzma
 !define PRODUCT_NAME "Nobs CursorCloak"
 !define PUBLISHER "Nobs FS"
 !define APP_EXE "Nobs CursorCloak.exe"
+!define SIM_EXE "FlightSimulator2024.exe"
 !define RUN_KEY "Software\Microsoft\Windows\CurrentVersion\Run"
+; The VR layer's registration with OpenXR (the app writes it; the uninstaller removes it).
+!define OPENXR_LAYERS_KEY "SOFTWARE\Khronos\OpenXR\1\ApiLayers\Implicit"
+!define LAYER_MANIFEST "nobs-cursorcloak-layer.json"
 !define UNINSTALL_KEY_REAL "Software\Microsoft\Windows\CurrentVersion\Uninstall\NobsCursorCloak"
 !define UNINSTALL_KEY_TEST "Software\Microsoft\Windows\CurrentVersion\Uninstall\NobsCursorCloakTest"
 !define TEST_MARKER "test-install.txt"
@@ -125,6 +129,20 @@ Var UninstallKey
       Quit
     retry:
     ${Loop}
+    ; MSFS holds the VR layer's DLL while it runs.
+    ${Do}
+      nsExec::ExecToStack 'tasklist /FI "IMAGENAME eq ${SIM_EXE}" /NH'
+      Pop $0
+      Pop $R0
+      StrCpy $R1 "${SIM_EXE}"
+      Call ${un}StrContains
+      ${If} $R2 != "1"
+        ${ExitDo}
+      ${EndIf}
+      MessageBox MB_RETRYCANCEL|MB_ICONEXCLAMATION "Microsoft Flight Simulator is running, and it uses ${PRODUCT_NAME}'s VR layer.$\r$\n$\r$\nClose the sim, then click Retry." /SD IDCANCEL IDRETRY retrySim
+      Quit
+    retrySim:
+    ${Loop}
   FunctionEnd
 !macroend
 
@@ -205,6 +223,7 @@ Section "Uninstall"
     ; prompt. A test install never touches it (it belongs to the real install).
     ExecWait '"$INSTDIR\${APP_EXE}" --remove-helper-if-installed'
     DeleteRegValue HKCU "${RUN_KEY}" "${PRODUCT_NAME}"
+    DeleteRegValue HKCU "${OPENXR_LAYERS_KEY}" "$INSTDIR\${LAYER_MANIFEST}"
     Delete "$SMPROGRAMS\${PRODUCT_NAME}.lnk"
     Delete "$DESKTOP\${PRODUCT_NAME}.lnk"
   ${EndIf}

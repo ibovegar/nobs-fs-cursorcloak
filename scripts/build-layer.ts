@@ -1,0 +1,135 @@
+// Builds the OpenXR layer: layer/src/*.c → dist/app/nobs-cursorcloak-layer.dll (+ its manifest),
+// with Visual Studio's C compiler (the Build Tools' "C++ build tools" workload, found with
+// vswhere). The C runtime is linked in (/MT), so the DLL needs no redistributable.
+//
+//   pnpm build   → runs this after the app (scripts/build-app.ts)
+import { spawnSync } from 'node:child_process'
+import { copyFileSync, existsSync, mkdirSync, readdirSync } from 'node:fs'
+import { join } from 'node:path'
+import { APP_EXE, LAYER_DLL, LAYER_MANIFEST, PATHS } from './lib/project.ts'
+
+function fail(message: string): never {
+  console.error(`✖ ${message}`)
+  process.exit(1)
+}
+
+const vswhere = join(
+  process.env['ProgramFiles(x86)'] ?? 'C:\\Program Files (x86)',
+  'Microsoft Visual Studio',
+  'Installer',
+  'vswhere.exe',
+)
+if (!existsSync(vswhere))
+  fail('Visual Studio (Build Tools) not found: install its C++ build tools.')
+const found = spawnSync(
+  vswhere,
+  [
+    '-latest',
+    '-products',
+    '*',
+    '-requires',
+    'Microsoft.VisualStudio.Component.VC.Tools.x86.x64',
+    '-property',
+    'installationPath',
+  ],
+  { encoding: 'utf8' },
+)
+const vsPath = (found.stdout ?? '').trim().split(/\r?\n/)[0]
+if (!vsPath)
+  fail('Visual Studio has no C++ build tools: add the "Desktop development with C++" workload.')
+const vcvars = join(vsPath, 'VC', 'Auxiliary', 'Build', 'vcvars64.bat')
+if (!existsSync(vcvars)) fail(`${vcvars} not found.`)
+
+const include = `/I"${join(PATHS.layer, 'include')}"`
+const common = ['cl', '/nologo', '/std:c11', '/O2', '/W4', '/WX', '/MT', '/DNDEBUG', include]
+
+/** Runs cl in `dir` with Visual Studio's environment (vcvars, for this one command line). */
+function compile(dir: string, args: string[], what: string): void {
+  mkdirSync(dir, { recursive: true })
+  const line = [...common, ...args].join(' ')
+  const result = spawnSync(
+    'cmd.exe',
+    ['/d', '/s', '/c', `"call "${vcvars}" >nul 2>nul && cd /d "${dir}" && ${line}"`],
+    {
+      encoding: 'utf8',
+      windowsVerbatimArguments: true,
+    },
+  )
+  // cl echoes each source file's name: only show the rest (warnings, errors).
+  const output = `${result.stdout ?? ''}${result.stderr ?? ''}`
+    .split(/\r?\n/)
+    .filter((l) => l.trim() && !/^\w+\.c$/.test(l.trim()) && !l.includes('Creating library'))
+    .join('\n')
+  if (output) console.log(output)
+  if (result.status !== 0) fail(`${what} did not build (exit ${result.status}).`)
+}
+
+const src = join(PATHS.layer, 'src')
+const quoted = (dir: string, file: string) => `"${join(dir, file)}"`
+const layerSources = readdirSync(src)
+  .filter((f) => f.endsWith('.c'))
+  .map((f) => quoted(src, f))
+mkdirSync(PATHS.distApp, { recursive: true })
+
+// The layer: the DLL, and its manifest next to it.
+const obj = join(PATHS.obj, 'layer')
+const dll = join(PATHS.distApp, LAYER_DLL)
+compile(
+  obj,
+  [
+    '/LD',
+    ...layerSources,
+    '/link',
+    '/NOLOGO',
+    `/OUT:"${dll}"`,
+    `/IMPLIB:"${join(obj, 'layer.lib')}"`,
+  ],
+  'The layer',
+)
+copyFileSync(join(PATHS.layer, LAYER_MANIFEST), join(PATHS.distApp, LAYER_MANIFEST))
+
+// Its test harness (not shipped), named as the sim: the layer only hooks a process of that name.
+const testDir = join(PATHS.obj, 'layer-test')
+const harness = join(testDir, 'FlightSimulator2024.exe')
+compile(
+  testDir,
+  [
+    quoted(join(PATHS.layer, 'test'), 'harness.c'),
+    quoted(src, 'filter.c'),
+    '/link',
+    '/NOLOGO',
+    `/OUT:"${harness}"`,
+    'user32.lib',
+  ],
+  'The layer test harness',
+)
+
+// The C filter (in MSFS) must decide as the C# one (the window's diagram, and outside VR):
+// the same scripted motion through both, move for move.
+const app = join(PATHS.distApp, APP_EXE)
+const cTrace = spawnSync(harness, ['--trace'], { encoding: 'utf8', maxBuffer: 16 * 1024 * 1024 })
+const csTrace = spawnSync(app, ['--filter-trace'], {
+  encoding: 'utf8',
+  maxBuffer: 16 * 1024 * 1024,
+})
+if (cTrace.status !== 0 || csTrace.status !== 0) fail('The filter traces did not run.')
+const cLines = cTrace.stdout.trim().split(/\r?\n/)
+const csLines = csTrace.stdout.trim().split(/\r?\n/)
+if (cLines.length !== csLines.length || cLines.length < 1000) {
+  fail(`The filter traces differ in length: C ${cLines.length}, C# ${csLines.length} moves.`)
+}
+let worst = 0
+for (let i = 0; i < cLines.length; i++) {
+  const [ci, cPass, cx, cy] = (cLines[i] ?? '').split(' ').map(Number)
+  const [si, sPass, sx, sy] = (csLines[i] ?? '').split(' ').map(Number)
+  if (ci !== si || cPass !== sPass) {
+    fail(`The C and C# filters decide differently at move ${ci}: ${cLines[i]} / ${csLines[i]}`)
+  }
+  // Thousandths of a px: the two maths libraries may differ in the last bit.
+  worst = Math.max(worst, Math.abs((cx ?? 0) - (sx ?? 0)), Math.abs((cy ?? 0) - (sy ?? 0)))
+}
+if (worst > 2) fail(`The C and C# filters' dots differ by up to ${worst / 1000} px.`)
+console.log(
+  `  ok    the C filter (VR layer) decides as the C# one: ${cLines.length} moves, the same`,
+)
+console.log(`✔ ${dll}`)

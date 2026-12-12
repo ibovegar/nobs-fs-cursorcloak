@@ -6,6 +6,10 @@ All notable changes to Nobs CursorCloak. Format: [Keep a Changelog](https://keep
 
 ### Added
 
+- The deadzone now works inside MSFS in VR: a small OpenXR layer holds back the rig's vibration
+  before the sim reads the mouse (MSFS reads the mouse's raw input, which the filter couldn't
+  reach before). On by default (*Filter inside MSFS (VR)*); the diagram and Calibrate show what
+  the sim receives.
 - Turn the mouse off: MSFS wakes its cursor on any movement the mouse reports, even movement
   the filter holds back, so the mouse on the rig can now be turned off altogether while MSFS is
   in front. Choose *By the button* (a button on your HOTAS or yoke turns it off and on) or

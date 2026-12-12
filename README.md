@@ -40,6 +40,20 @@ Other settings: *Hold again after* (how long the cursor keeps following after yo
 the desk), *Let everything through while a button is held*, *Only while MSFS is in front*,
 *Start with Windows*.
 
+## In VR: the filter inside MSFS
+
+MSFS 2024 doesn't use the Windows cursor's movement: it reads the mouse's raw input, which
+arrives whatever a mouse hook decides. So CursorCloak also filters inside the sim, with an
+**OpenXR API layer** (like OpenXR Motion Compensation or OpenKneeboard): a small DLL that MSFS's
+OpenXR loader loads when the sim starts VR. It changes nothing in OpenXR; it holds back the
+movement inside the ring before MSFS reads it, with the same filter and settings as the window,
+and the diagram and Calibrate then show what the sim receives.
+
+- *Filter inside MSFS (VR)* turns it on and off (on by default; restart MSFS after changing it).
+- It is registered for your Windows user only (no admin rights) and works with other layers.
+- It filters only while CursorCloak runs; without the app, MSFS gets every movement, as before.
+- If MSFS runs as administrator, OpenXR ignores per-user layers: run the sim normally.
+
 ## Turning the mouse off
 
 MSFS 2024 wakes its cursor on any movement the mouse reports, even movement the filter holds
@@ -97,7 +111,9 @@ The in-sim page of Nobs SimTools talks to the app over `http://127.0.0.1:47815` 
 ## Development
 
 Needs Node ≥ 22.18 and pnpm. The app needs no SDK: it is built with the C# compiler that ships
-with Windows' .NET Framework 4.8 (C# 5).
+with Windows' .NET Framework 4.8 (C# 5). The VR layer (`layer/`, C) needs Visual Studio Build
+Tools 2022 with the C++ build tools (`winget install Microsoft.VisualStudio.2022.BuildTools`,
+workload *Desktop development with C++*).
 
 ```powershell
 pnpm install
@@ -120,6 +136,9 @@ src/
   Helper.cs         the admin helper: its setup (task), the elevated side, the app's client
   MouseDevices.cs   the mice as devices: list, turn off, turn on
   ControllerButtons.cs  the wake button: raw input from game controllers, picking a button
+  LayerLink.cs      the VR layer: its registration and the memory it shares with the app
+layer/              the VR layer (C): OpenXR API layer, the filter in C, a test harness
+                    (pnpm build compares its filter with the C# one, move for move)
   ApiServer.cs      the localhost API for Nobs SimTools
   Settings.cs       settings + limits, saved as JSON
   AppPaths.cs       data folder, log, Start with Windows

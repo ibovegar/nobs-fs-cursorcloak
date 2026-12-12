@@ -56,6 +56,10 @@ namespace NobsCursorCloak
         public bool StartWithWindows;
         /// <summary>The processes that count as the sim.</summary>
         public string[] SimProcesses = { "FlightSimulator2024.exe", "FlightSimulator.exe" };
+        /// <summary>Filter inside MSFS too, with the OpenXR layer (in VR, where the hook can't reach).</summary>
+        public bool VrLayer = true;
+        /// <summary>The layer reports held-back movement as zero (0) or as a failed read (1). For testing.</summary>
+        public int LayerSwallowMode;
         /// <summary>When the mouse is turned off while MSFS is in front (MouseOffModes).</summary>
         public string MouseOff = MouseOffModes.Never;
         /// <summary>In "idle" mode: turned off after this long without a deliberate move.</summary>
@@ -85,6 +89,8 @@ namespace NobsCursorCloak
             d["passWhileButtonHeld"] = PassWhileButtonHeld;
             d["startWithWindows"] = StartWithWindows;
             d["simProcesses"] = SimProcesses;
+            d["vrLayer"] = VrLayer;
+            d["layerSwallowMode"] = LayerSwallowMode;
             d["mouseOff"] = MouseOff;
             d["mouseOffAfterMs"] = MouseOffAfterMs;
             d["wakeDevice"] = WakeDevice;
@@ -106,6 +112,8 @@ namespace NobsCursorCloak
             if (TryInt(patch, "radiusPx", out n)) RadiusPx = n;
             if (TryInt(patch, "hideAfterMs", out n)) HideAfterMs = n;
             if (TryInt(patch, "recentreMs", out n)) RecentreMs = n;
+            if (patch.TryGetValue("vrLayer", out v) && v is bool) VrLayer = (bool)v;
+            if (TryInt(patch, "layerSwallowMode", out n)) LayerSwallowMode = n;
             if (TryInt(patch, "mouseOffAfterMs", out n)) MouseOffAfterMs = n;
             if (TryInt(patch, "wakeButton", out n)) WakeButton = n;
             var text = patch.TryGetValue("mouseOff", out v) ? v as string : null;
@@ -134,6 +142,7 @@ namespace NobsCursorCloak
             RecentreMs = Math.Max(Limits.RecentreMin, Math.Min(Limits.RecentreMax, RecentreMs));
             MouseOffAfterMs = Math.Max(Limits.MouseOffAfterMin, Math.Min(Limits.MouseOffAfterMax, MouseOffAfterMs));
             if (!MouseOffModes.IsValid(MouseOff)) MouseOff = MouseOffModes.Never;
+            if (LayerSwallowMode != 1) LayerSwallowMode = 0;
             if (WakeDevice == null) WakeDevice = "";
             if (WakeDeviceName == null) WakeDeviceName = "";
             if (WakeButton < 0 || WakeDevice.Length == 0) WakeButton = 0;

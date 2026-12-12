@@ -29,6 +29,7 @@ namespace NobsCursorCloak
             for (int i = 0; i < args.Length; i++)
             {
                 if (args[i] == "--self-test") return SelfTest.Run();
+                if (args[i] == "--filter-trace") return SelfTest.FilterTrace();
                 if (args[i] == "--snapshot" && i + 1 < args.Length) return Snapshot(args[i + 1]);
                 // The helper (src/Helper.cs): run by its task, set up and removed elevated.
                 if (args[i] == "--helper" && i + 1 < args.Length) return HelperServer.Run(args[i + 1]);

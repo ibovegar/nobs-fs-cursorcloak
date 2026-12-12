@@ -22,7 +22,19 @@ Read `README.md` for what it does and the layout.
   by a scheduled task, that does nothing but turn the HID mice off and on.
 - **Lightweight, no dependencies.** .NET Framework 4.8 (built into Windows) and the C# 5 compiler
   that comes with it (`csc.exe`): C# 5 only (no `$""`, `?.`, `nameof`, expression bodies or
-  auto-property initialisers). No NuGet packages.
+  auto-property initialisers). No NuGet packages. The one exception is the VR layer (`layer/`):
+  plain C (C11), built with Visual Studio Build Tools' compiler, static C runtime, depends only on
+  kernel32. Its OpenXR headers are vendored in `layer/include`.
+
+## The VR layer (`layer/`)
+
+MSFS reads the mouse with raw input (`GetRawInputData`), which the mouse hook can't hold back.
+An implicit OpenXR API layer, registered per user (HKCU), is loaded into MSFS when it starts VR. It
+passes every OpenXR call through and patches only MSFS's import of `GetRawInputData`, running the
+same filter (`layer/src/filter.c`, a line-for-line port of `CloakFilter.OnMove`; the build compares
+the two move for move). It filters only while the app runs (shared memory, `layer/src/shared.h` ↔
+`src/LayerLink.cs`, the same layout by offsets). Never let it crash the sim: no allocations per
+packet, no blocking, everything passes when in doubt.
 
 ## The filter model (the diagram draws exactly this)
 
@@ -31,8 +43,9 @@ The hand point moves with every movement. The anchor follows it with time consta
 circle of `RadiusPx` around the anchor. Holding: the dot is inside, so the movement is
 swallowed. Following: it left, so movements pass; the dot is kept on the ring's
 edge (a push past it drags the anchor along), until `HideAfterMs` pass without a push past
-the edge. Change the model in `CloakFilter.cs`, its checks in `SelfTest.cs`, and both
-diagrams (`src/Ui/DeadzoneView.cs`, and SimTools' `pages/Mouse`) together.
+the edge. Change the model in `CloakFilter.cs`, its C port (`layer/src/filter.c`), its checks in
+`SelfTest.cs`, and both diagrams (`src/Ui/DeadzoneView.cs`, and SimTools' `pages/Mouse`)
+together.
 
 ## Workflow
 

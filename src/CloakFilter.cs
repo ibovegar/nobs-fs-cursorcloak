@@ -173,6 +173,10 @@ namespace NobsCursorCloak
             return pass;
         }
 
+        /// <summary>The dot after the last move, as the trail holds it (for --filter-trace).</summary>
+        public float LastDotX { get { return trailHead < 0 ? 0 : trailX[trailHead]; } }
+        public float LastDotY { get { return trailHead < 0 ? 0 : trailY[trailHead]; } }
+
         /// <summary>The dot's distance from the ring's centre now, px (for --self-test).</summary>
         public double OffsetPx
         {
@@ -190,8 +194,13 @@ namespace NobsCursorCloak
         /// </summary>
         public double VibrationPeak(int now)
         {
-            int head = trailHead;
-            int count = trailCount;
+            return PeakOf(trailX, trailY, trailPassed, trailT, trailHead, trailCount, now);
+        }
+
+        /// <summary>VibrationPeak over a trail (this filter's, or the VR layer's: LayerLink).</summary>
+        public static double PeakOf(float[] trailX, float[] trailY, bool[] trailPassed, int[] trailT, int head,
+            int count, int now)
+        {
             double peakSquared = 0;
             bool anyPassed = false;
             int nextPassedAt = 0;
@@ -244,8 +253,13 @@ namespace NobsCursorCloak
         /// <summary>The offsets of the last windowMs, oldest first, at most maxPoints (evenly thinned).</summary>
         public List<TrailPoint> CopyTrail(int now, int windowMs, int maxPoints)
         {
-            int head = trailHead;
-            int count = trailCount;
+            return TrailOf(trailX, trailY, trailPassed, trailT, trailHead, trailCount, now, windowMs, maxPoints);
+        }
+
+        /// <summary>CopyTrail over a trail (this filter's, or the VR layer's: LayerLink).</summary>
+        public static List<TrailPoint> TrailOf(float[] trailX, float[] trailY, bool[] trailPassed, int[] trailT,
+            int head, int count, int now, int windowMs, int maxPoints)
+        {
             var newestFirst = new List<TrailPoint>();
             for (int i = 0; i < count; i++)
             {

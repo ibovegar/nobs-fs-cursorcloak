@@ -49,6 +49,10 @@ namespace NobsCursorCloak
         public int PickRemainingMs;
         /// <summary>How many mice would be turned off.</summary>
         public int Mice;
+        /// <summary>The VR layer: off, waiting, filtering, failed.</summary>
+        public string Layer;
+        /// <summary>The MSFS process the layer is in (0: none yet).</summary>
+        public uint LayerPid;
     }
 
     internal sealed class FilterHost : IDisposable
@@ -70,6 +74,10 @@ namespace NobsCursorCloak
         private int lastActivityAt;
         private IntPtr idleTimer = IntPtr.Zero;
         private volatile int mice;
+        /// <summary>The deadzone inside MSFS (the OpenXR layer), where the hook can't reach.</summary>
+        private readonly LayerLink layer = new LayerLink();
+        private bool? layerRegistered;
+        private volatile bool calibratingLayer;
         private readonly SettingsStore store;
         private readonly ManualResetEvent ready = new ManualResetEvent(false);
         private Thread thread;
@@ -129,6 +137,21 @@ namespace NobsCursorCloak
             controllers.Start();
             helper.Start();
             CountMice();
+            RegisterLayer(store.Current.VrLayer);
+        }
+
+        /// <summary>Registers the VR layer with OpenXR (or removes it) when the setting changes.</summary>
+        private void RegisterLayer(bool on)
+        {
+            if (layerRegistered == on) return;
+            layerRegistered = on;
+            LayerLink.Register(on, System.IO.Path.GetDirectoryName(System.Windows.Forms.Application.ExecutablePath));
+        }
+
+        /// <summary>MSFS is in front and the layer filters inside it: the diagram shows what it sees.</summary>
+        private bool UseLayer
+        {
+            get { return simInFront && layer.Active; }
         }
 
         private void CountMice()
@@ -149,6 +172,8 @@ namespace NobsCursorCloak
             mouseOffMode = s.MouseOff;
             mouseOffAfterMs = s.MouseOffAfterMs;
             controllers.Configure(s.WakeDevice, s.WakeButton);
+            layer.Apply(s);
+            if (layerRegistered.HasValue) RegisterLayer(s.VrLayer);
             lastForegroundPid = 0;
             Post(WM_REFRESH, 0);
         }
@@ -357,19 +382,30 @@ namespace NobsCursorCloak
         /// </summary>
         public void Calibrate()
         {
-            if (filter.Calibrating) return;
+            if (filter.Calibrating || calibratingLayer) return;
             calibrationResult = null;
             calibrationStartedAt = Environment.TickCount;
-            filter.StartCalibration();
+            // In MSFS with the layer: measure what the sim receives.
+            if (UseLayer)
+            {
+                calibratingLayer = true;
+                layer.StartCalibration();
+            }
+            else
+            {
+                filter.StartCalibration();
+            }
             calibrationTimer = new Timer(_ => FinishCalibration(), null, CalibrationMs, Timeout.Infinite);
         }
 
         private void FinishCalibration()
         {
-            double peak = filter.StopCalibration();
+            bool fromLayer = calibratingLayer;
+            double peak = fromLayer ? layer.StopCalibration() : filter.StopCalibration();
+            calibratingLayer = false;
             if (calibrationTimer != null) calibrationTimer.Dispose();
             calibrationTimer = null;
-            if (!hookActive)
+            if (!fromLayer && !hookActive)
             {
                 calibrationResult = "Nothing measured: the filter wasn't active (is MSFS in front?).";
                 return;
@@ -396,15 +432,28 @@ namespace NobsCursorCloak
         {
             int now = Environment.TickCount;
             var status = new FilterStatus();
+            bool useLayer = UseLayer;
             status.HookActive = hookActive;
             status.SimInFront = simInFront;
             status.Tuning = ownInFront && hookActive;
-            status.State = !enabled ? "off" : !hookActive ? "paused" : filter.Following ? "following" : "holding";
-            status.VibrationPx = hookActive ? filter.VibrationPeak(now) : 0;
-            status.Blocked = filter.Blocked;
-            status.Passed = filter.Passed;
-            status.Calibrating = filter.Calibrating;
-            status.CalibrationRemainingMs = filter.Calibrating
+            status.Layer = LayerState();
+            status.LayerPid = layer.LayerPid;
+            if (useLayer)
+            {
+                status.State = !enabled ? "off" : layer.Following ? "following" : "holding";
+                status.VibrationPx = layer.VibrationPeak(now);
+                status.Blocked = layer.Blocked;
+                status.Passed = layer.Passed;
+            }
+            else
+            {
+                status.State = !enabled ? "off" : !hookActive ? "paused" : filter.Following ? "following" : "holding";
+                status.VibrationPx = hookActive ? filter.VibrationPeak(now) : 0;
+                status.Blocked = filter.Blocked;
+                status.Passed = filter.Passed;
+            }
+            status.Calibrating = filter.Calibrating || calibratingLayer;
+            status.CalibrationRemainingMs = status.Calibrating
                 ? Math.Max(0, CalibrationMs - unchecked(now - calibrationStartedAt))
                 : 0;
             status.CalibrationResult = calibrationResult;
@@ -423,8 +472,20 @@ namespace NobsCursorCloak
 
         public List<TrailPoint> Trail(int windowMs, int maxPoints)
         {
+            if (UseLayer) return layer.Trail(Environment.TickCount, windowMs, maxPoints);
             if (!hookActive) return new List<TrailPoint>();
             return filter.CopyTrail(Environment.TickCount, windowMs, maxPoints);
+        }
+
+        /// <summary>
+        /// The VR layer: off (the setting), waiting (not loaded: MSFS isn't in VR), filtering (in
+        /// MSFS, its hook in), or failed (loaded, but it couldn't reach MSFS's mouse input).
+        /// </summary>
+        private string LayerState()
+        {
+            if (!store.Current.VrLayer) return "off";
+            if (!layer.Loaded) return "waiting";
+            return layer.Hooked == 1 ? "filtering" : "failed";
         }
 
         public void Dispose()
@@ -434,6 +495,8 @@ namespace NobsCursorCloak
             controllers.Dispose();
             // Closes the pipe: the helper turns the mouse back on and exits.
             helper.Dispose();
+            // The layer in MSFS lets everything through from now on.
+            layer.Dispose();
         }
     }
 }
