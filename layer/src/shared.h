@@ -34,7 +34,7 @@ typedef struct NccShared
     int32_t swallowMode;         /* 32 unused (0): held-back movement reaches MSFS as zero */
     int32_t calibrating;         /* 36 1 while the app calibrates: the layer measures the peak */
     int32_t reserved0;           /* 40 */
-    int32_t reserved1;           /* 44 */
+    int32_t vrSession;           /* 44 written by the layer: 1 while MSFS runs a VR session */
 
     /* The layer's (written inside MSFS). */
     uint32_t layerPid;           /* 48 MSFS's process, 0 before the layer attached */

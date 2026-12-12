@@ -24,8 +24,6 @@ namespace NobsCursorCloak
     {
         /// <summary>The filter is on.</summary>
         public bool Enabled = true;
-        /// <summary>Filter only while MSFS is the window in front (else everywhere).</summary>
-        public bool SimOnly = true;
         /// <summary>The deadzone ring's radius, px of mouse movement.</summary>
         public int RadiusPx = 12;
         /// <summary>The cursor is held again this long after the mouse stops.</summary>
@@ -36,15 +34,10 @@ namespace NobsCursorCloak
         public bool PassWhileButtonHeld = true;
         /// <summary>Start with Windows (a Run entry in the registry, not saved in the file).</summary>
         public bool StartWithWindows;
-        /// <summary>The processes that count as the sim.</summary>
-        public string[] SimProcesses = { "FlightSimulator2024.exe", "FlightSimulator.exe" };
-        /// <summary>Filter inside MSFS too, with the OpenXR layer (in VR, where the hook can't reach).</summary>
-        public bool VrLayer = true;
 
         public Settings Clone()
         {
             var copy = (Settings)MemberwiseClone();
-            copy.SimProcesses = (string[])SimProcesses.Clone();
             return copy;
         }
 
@@ -52,14 +45,11 @@ namespace NobsCursorCloak
         {
             var d = new Dictionary<string, object>();
             d["enabled"] = Enabled;
-            d["simOnly"] = SimOnly;
             d["radiusPx"] = RadiusPx;
             d["hideAfterMs"] = HideAfterMs;
             d["recentreMs"] = RecentreMs;
             d["passWhileButtonHeld"] = PassWhileButtonHeld;
             d["startWithWindows"] = StartWithWindows;
-            d["simProcesses"] = SimProcesses;
-            d["vrLayer"] = VrLayer;
             return d;
         }
 
@@ -69,24 +59,12 @@ namespace NobsCursorCloak
             if (patch == null) return;
             object v;
             if (patch.TryGetValue("enabled", out v) && v is bool) Enabled = (bool)v;
-            if (patch.TryGetValue("simOnly", out v) && v is bool) SimOnly = (bool)v;
             if (patch.TryGetValue("passWhileButtonHeld", out v) && v is bool) PassWhileButtonHeld = (bool)v;
             if (patch.TryGetValue("startWithWindows", out v) && v is bool) StartWithWindows = (bool)v;
             int n;
             if (TryInt(patch, "radiusPx", out n)) RadiusPx = n;
             if (TryInt(patch, "hideAfterMs", out n)) HideAfterMs = n;
             if (TryInt(patch, "recentreMs", out n)) RecentreMs = n;
-            if (patch.TryGetValue("vrLayer", out v) && v is bool) VrLayer = (bool)v;
-            if (patch.TryGetValue("simProcesses", out v) && v is object[])
-            {
-                var names = new List<string>();
-                foreach (object o in (object[])v)
-                {
-                    var s = o as string;
-                    if (!string.IsNullOrEmpty(s)) names.Add(s.Trim());
-                }
-                if (names.Count > 0) SimProcesses = names.ToArray();
-            }
             Clamp();
         }
 

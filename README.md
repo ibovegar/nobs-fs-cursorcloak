@@ -7,12 +7,12 @@ A 3-DOF rig with engine vibration shakes the mouse just enough for MSFS to see m
 the cursor pops up in the middle of your view again and again. CursorCloak holds small movements
 back. Move the mouse on purpose and the cursor follows as usual; stop, and it is held still again.
 
-- Runs in the tray, starts with Windows (optional), and filters only while MSFS is the window in
-  front. Elsewhere the mouse is untouched.
-- In VR it filters inside MSFS too, where the sim reads the mouse (see *In VR*).
+- Works **only inside MSFS, in VR**: a small OpenXR layer holds the shake back inside the sim,
+  where it reads the mouse. On the desktop, in other apps and in MSFS on a monitor, the mouse is
+  never touched.
 - Clicks, the wheel and drags always pass (drags: unless you turn that off).
-- Tiny: a 100 KB exe on the .NET Framework built into Windows. The mouse hook is only installed
-  while MSFS is in front, and its decision takes microseconds.
+- Tiny: a 100 KB app in the tray, on the .NET Framework built into Windows, and a 140 KB DLL in
+  the sim whose decision per mouse packet takes well under a microsecond.
 - Works on its own. With **Nobs SimTools** you can also see and tune it from inside the sim (its
   Mouse page shows whether CursorCloak is running).
 
@@ -20,57 +20,42 @@ back. Move the mouse on purpose and the cursor follows as usual; stop, and it is
 
 ![The window](docs/window.png)
 
-The diagram shows your mouse's movement around the deadzone's centre, to scale (the edge is
-50 px of movement):
+The diagram shows the mouse's movement as MSFS receives it in VR, around the deadzone's
+centre, to scale (the edge is 50 px of movement). It shows nothing while MSFS isn't in VR.
 
 - **Pink ring: the deadzone.** Movement that stays inside it is held back. Drag the ring, turn
   the mouse wheel over it, or use −/+ to change its radius.
 - **Dashed amber ring: the vibration peak**, the largest shake of the last couple of seconds.
   Keep the pink ring just outside it.
 - **Dots: the last 0.7 s of movement.** Grey dots were held back; pink ones moved the cursor.
-- **Calibrate**: with the rig running, take your hand off the mouse and press it. Five seconds
-  later the ring is set just outside the vibration it measured.
+- **Calibrate**: with MSFS in VR and the rig running, take your hand off the mouse and press it
+  (in the window or on SimTools' Mouse page). Five seconds later the ring is set just outside
+  the vibration MSFS received.
 
-While the CursorCloak window is in front it filters there too, so you can tune it at the desk
-with the rig running.
-
-Other settings: *Hold again after* (how long the cursor keeps following after you stop),
-*Re-centre time* (how quickly the deadzone catches up with a slow drift, such as the rig tilting
-the desk), *Let everything through while a button is held*, *Only while MSFS is in front*,
-*Start with Windows*.
-
-## In VR: the filter inside MSFS
-
-MSFS 2024 doesn't use the Windows cursor's movement: it reads the mouse's raw input, which
-arrives whatever a mouse hook decides. So CursorCloak also filters inside the sim, with an
-**OpenXR API layer** (like OpenXR Motion Compensation or OpenKneeboard): a small DLL that MSFS's
-OpenXR loader loads when the sim starts VR. It changes nothing in OpenXR; it holds back the
-movement inside the ring before MSFS reads it, with the same filter and settings as the window,
-and the diagram and Calibrate then show what the sim receives.
-
-- *Filter inside MSFS (VR)* turns it on and off (on by default; restart MSFS after changing it).
-- It is registered for your Windows user only (no admin rights) and works with other layers.
-- It filters only while CursorCloak runs; without the app, MSFS gets every movement, as before.
-- If MSFS runs as administrator, OpenXR ignores per-user layers: run the sim normally.
-
-## Install
-
-Download `nobs-fs-cursorcloak_v<version>_setup.exe` from the latest
-[GitHub release](https://github.com/ibovegar/nobs-fs-cursorcloak/releases/latest) and run it. It
-installs for your user only (no admin rights), in `%LOCALAPPDATA%\Programs\Nobs CursorCloak`,
-with Start menu and desktop shortcuts and an uninstaller in Settings > Apps. Settings are kept
-in `%LOCALAPPDATA%\Nobs CursorCloak`. The installer is unsigned, so Windows SmartScreen may warn
-on first run: *More info → Run anyway*.
+Other settings: *Filter on* (takes effect at once, also mid-flight), *Hold again after* (how
+long the cursor keeps following after you stop), *Re-centre time* (how quickly the deadzone
+catches up with a slow drift, such as the rig tilting the desk), *Let everything through while a
+button is held*, *Start with Windows*.
 
 ## How it works
 
-A low-level mouse hook (`WH_MOUSE_LL`) on its own high-priority thread sees every mouse
-movement before Windows moves the cursor. The movement moves a "hand" point. An anchor follows
-the hand slowly, so slow drift never adds up. The hand's offset from the anchor is the dot in
-the diagram:
+MSFS 2024 doesn't use the Windows cursor's movement: it reads the mouse's raw input
+(`GetRawInputData`), which arrives whatever an app outside the sim does. So the filter runs
+inside the sim, as an **OpenXR API layer** (like OpenXR Motion Compensation or OpenKneeboard): a
+small DLL that MSFS's OpenXR loader loads when the sim starts VR.
 
-- **Holding**: while the dot stays inside the ring, the movement is swallowed. The cursor
-  doesn't move, and MSFS sees nothing.
+- It changes nothing in OpenXR. It notes when MSFS's VR session starts and ends, and only then
+  filters the mouse packets MSFS reads (its own call to `GetRawInputData`, in its own process).
+- It is registered for your Windows user only (no admin rights) and works with other layers.
+  Other OpenXR apps load it too (Pimax Home, for one); it does nothing there.
+- It filters only while CursorCloak runs, which gives it the settings and shows what it sees;
+  without the app, MSFS gets every movement, as before.
+- If MSFS runs as administrator, OpenXR ignores per-user layers: run the sim normally.
+
+Each movement moves a "hand" point. An anchor follows the hand slowly, so slow drift never adds
+up. The hand's offset from the anchor is the dot in the diagram:
+
+- **Holding**: while the dot stays inside the ring, the movement reaches MSFS as nothing.
 - **Following**: once the dot leaves the ring, movements pass. The dot stays on the ring's
   edge: pushing past it drags the ring along, so a small move the other way brings it back
   inside. Slow, careful aiming keeps pushing on the edge, so the cursor keeps moving. After
@@ -80,6 +65,15 @@ Movement made by software (another tool, a VR controller laser) always passes.
 
 The in-sim page of Nobs SimTools talks to the app over `http://127.0.0.1:47815` (see
 `src/ApiServer.cs`). It listens on this PC only, and refuses web pages.
+
+## Install
+
+Download `nobs-fs-cursorcloak_v<version>_setup.exe` from the latest
+[GitHub release](https://github.com/ibovegar/nobs-fs-cursorcloak/releases/latest) and run it. It
+installs for your user only (no admin rights), in `%LOCALAPPDATA%\Programs\Nobs CursorCloak`,
+with Start menu and desktop shortcuts and an uninstaller in Settings > Apps. Settings are kept
+in `%LOCALAPPDATA%\Nobs CursorCloak`. The installer is unsigned, so Windows SmartScreen may warn
+on first run: *More info → Run anyway*.
 
 ## Development
 
@@ -103,17 +97,17 @@ made-up trail), to check the look. Set `NOBS_CURSORCLOAK_DATA` to use another da
 ```
 src/
   Program.cs        entry point: single instance, tray icon, --self-test, --snapshot
-  CloakFilter.cs    the filter's decision (pure logic; what the diagram draws)
-  FilterHost.cs     the hook thread: mouse hook, foreground events, calibration
+  CloakFilter.cs    the filter model (pure logic): the reference the layer's C port is checked against
+  FilterHost.cs     the app's side of the filter: the layer's state, the diagram's trail, Calibrate
   LayerLink.cs      the VR layer: its registration and the memory it shares with the app
-layer/              the VR layer (C): OpenXR API layer, the filter in C, a test harness
-                    (pnpm build compares its filter with the C# one, move for move)
   ApiServer.cs      the localhost API for Nobs SimTools
   Settings.cs       settings + limits, saved as JSON
   AppPaths.cs       data folder, log, Start with Windows
-  Native.cs         Win32 interop
   SelfTest.cs       the filter's checks, run by the build
   Ui/               the window: Theme (Nobs colours), Controls, DeadzoneView (the diagram), MainForm
+layer/              the VR layer (C): OpenXR API layer, the filter in C, a test harness
+                    (pnpm build compares its filter with the C# one, and tests reloading)
 installer/          NSIS installer; assets/logo.svg (the logo) → generate-icons.ps1 → the images
-scripts/            build-app.ts (csc + self-test), build-installer.ts, release-check.ts
+scripts/            build-app.ts (csc + self-test), build-layer.ts (cl + layer tests),
+                    build-installer.ts, release-check.ts
 ```

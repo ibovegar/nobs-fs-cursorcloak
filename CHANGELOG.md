@@ -4,6 +4,19 @@ All notable changes to Nobs CursorCloak. Format: [Keep a Changelog](https://keep
 
 ## [Unreleased]
 
+### Changed
+
+- CursorCloak now works **only inside MSFS, in VR**. The mouse hook is gone: on the desktop, in
+  other apps, in CursorCloak's own window and in MSFS on a monitor, the mouse is never touched.
+  The VR layer filters only while MSFS runs its VR session.
+- *Filter on* switches the VR filter itself, at once (no MSFS restart).
+- The diagram and Calibrate work with MSFS in VR (there is no tuning at the desk any more).
+
+### Removed
+
+- *Only while MSFS is in front* and *Filter inside MSFS (VR)*: the filter is only ever inside
+  MSFS in VR now.
+
 ## [0.3.1] - 2026-12-12
 
 ### Fixed

@@ -6,11 +6,11 @@ Read `README.md` for what it does and the layout.
 
 ## Non-negotiables
 
-- **No noticeable effect on the sim.** The pilot flies in VR. The mouse hook runs on its own
-  high-priority thread and allocates nothing per event (`FilterHost.MouseProc`,
-  `CloakFilter.OnMove`). It is installed only while it is needed (filter on, MSFS or our own
-  window in front; foreground changes are events, never polled). The window refreshes only while
-  shown. Say so when a change has a cost.
+- **Only MSFS in VR.** The filter works only inside MSFS during its VR session (the layer, below).
+  No mouse hook, nothing on the desktop, in other apps or in MSFS on a monitor.
+- **No noticeable effect on the sim.** The pilot flies in VR. The layer runs inside MSFS: it
+  allocates nothing per mouse packet and never blocks. The app polls nothing: the window refreshes
+  only while shown, SimTools only while its page is open. Say so when a change has a cost.
 - **Standalone.** The app works without Nobs SimTools. SimTools' Mouse page is optional and
   only reads and changes settings through the API (`src/ApiServer.cs`). Keep the API backward
   compatible, or bump both together.
@@ -25,13 +25,17 @@ Read `README.md` for what it does and the layout.
 
 ## The VR layer (`layer/`)
 
-MSFS reads the mouse with raw input (`GetRawInputData`), which the mouse hook can't hold back.
-An implicit OpenXR API layer, registered per user (HKCU), is loaded into MSFS when it starts VR. It
-passes every OpenXR call through and patches only MSFS's import of `GetRawInputData`, running the
-same filter (`layer/src/filter.c`, a line-for-line port of `CloakFilter.OnMove`; the build compares
-the two move for move). It filters only while the app runs (shared memory, `layer/src/shared.h` ↔
+MSFS reads the mouse with raw input (`GetRawInputData`), which no app outside the sim can hold
+back. An implicit OpenXR API layer, registered per user (HKCU), is loaded into MSFS when it starts
+VR (and into every other OpenXR app, where it does nothing). It wraps only `xrBeginSession` /
+`xrEndSession` / `xrDestroySession` (to filter only during the VR session), patches only MSFS's
+import of `GetRawInputData`, and runs the filter (`layer/src/filter.c`, a line-for-line port of
+`CloakFilter.OnMove`). It filters only while the app runs (shared memory, `layer/src/shared.h` ↔
 `src/LayerLink.cs`, the same layout by offsets). Never let it crash the sim: no allocations per
-packet, no blocking, everything passes when in doubt.
+packet, no blocking, everything passes when in doubt. The OpenXR loader loads, unloads and
+reloads layers: the layer pins itself and must never take its own hook for the real function.
+`pnpm build` tests all of this in `layer/test/harness.c`: the C filter against the C# one, the
+reload, and the session wrappers.
 
 ## The filter model (the diagram draws exactly this)
 

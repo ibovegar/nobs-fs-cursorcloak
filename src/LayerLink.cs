@@ -40,7 +40,7 @@ namespace NobsCursorCloak
         // Offsets: layer/src/shared.h.
         private const int OffMagic = 0, OffVersion = 4, OffAppPid = 8, OffEnabled = 12, OffRadius = 16,
             OffHideAfter = 20, OffRecentre = 24, OffPassWhileButton = 28, OffSwallowMode = 32,
-            OffCalibrating = 36, OffLayerPid = 48, OffHooked = 52, OffLastPacket = 56, OffFollowing = 60,
+            OffCalibrating = 36, OffVrSession = 44, OffLayerPid = 48, OffHooked = 52, OffLastPacket = 56, OffFollowing = 60,
             OffBlocked = 64, OffPassed = 72, OffCalibrationPeak = 80, OffTrailHead = 88,
             OffTrailCount = 92, OffTrail = 96;
 
@@ -80,7 +80,7 @@ namespace NobsCursorCloak
             view.Write(OffRecentre, s.RecentreMs);
             view.Write(OffPassWhileButton, s.PassWhileButtonHeld ? 1 : 0);
             view.Write(OffSwallowMode, 0); // held back = zero movement: enough, tested in the sim
-            view.Write(OffEnabled, s.Enabled && s.VrLayer ? 1 : 0);
+            view.Write(OffEnabled, s.Enabled ? 1 : 0);
         }
 
         /// <summary>The layer is in a running MSFS and its hook is in (any thread).</summary>
@@ -119,6 +119,9 @@ namespace NobsCursorCloak
                 catch { return false; }
             }
         }
+
+        /// <summary>MSFS runs its VR session (the layer filters only then).</summary>
+        public bool VrSession { get { return view != null && view.ReadInt32(OffVrSession) != 0; } }
 
         public bool Following { get { return view != null && view.ReadInt32(OffFollowing) != 0; } }
         public long Blocked { get { return view == null ? 0 : view.ReadInt64(OffBlocked); } }

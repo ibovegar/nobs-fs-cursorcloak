@@ -177,8 +177,9 @@ namespace NobsCursorCloak
             d["app"] = "nobs-cursorcloak";
             d["version"] = version;
             d["state"] = status.State;
-            d["hookActive"] = status.HookActive;
-            d["simInFront"] = status.SimInFront;
+            // The VR layer: waiting (MSFS isn't in VR), filtering, failed. Since 0.4.0 (0.3.x said
+            // "vrLayer", which SimTools 0.15.2 shows a switch for: that setting is gone).
+            d["layer"] = status.Layer;
             d["vibrationPx"] = Math.Round(status.VibrationPx, 1);
             d["blocked"] = status.Blocked;
             d["passed"] = status.Passed;
@@ -197,8 +198,6 @@ namespace NobsCursorCloak
             limits["recentreMax"] = Limits.RecentreMax;
             d["limits"] = limits;
 
-            // The VR layer (filtering inside MSFS): off, waiting, filtering, failed. Since 0.3.0.
-            d["vrLayer"] = status.Layer;
 
             // [x, y, passed (0/1), age ms], oldest first, x/y in px with one decimal.
             var trail = new List<object>();

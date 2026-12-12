@@ -28,8 +28,6 @@ namespace NobsCursorCloak.Ui
         private readonly SoftButton calibrate = new SoftButton();
         private readonly Label calibrationText = new Label();
         private readonly SwitchRow enabled = new SwitchRow();
-        private readonly SwitchRow simOnly = new SwitchRow();
-        private readonly SwitchRow vrLayer = new SwitchRow();
         private readonly SwitchRow buttonHeld = new SwitchRow();
         private readonly StepperRow hideAfter = new StepperRow();
         private readonly StepperRow recentre = new StepperRow();
@@ -150,14 +148,8 @@ namespace NobsCursorCloak.Ui
             AddRow(Separator(), 1, 10);
 
             enabled.Text = "Filter on";
-            enabled.Hint = "Off: the mouse is never touched.";
+            enabled.Hint = "Inside MSFS, in VR: elsewhere the mouse is never touched.";
             AddRow(enabled, 46, 10);
-            simOnly.Text = "Only while MSFS is in front";
-            simOnly.Hint = "Elsewhere the mouse is untouched (this window excepted, for tuning).";
-            AddRow(simOnly, 46, 4);
-            vrLayer.Text = "Filter inside MSFS (VR)";
-            vrLayer.Hint = LayerHint("waiting");
-            AddRow(vrLayer, 52, 6);
             buttonHeld.Text = "Let everything through while a button is held";
             buttonHeld.Hint = "For dragging knobs, levers and the camera.";
             AddRow(buttonHeld, 46, 4);
@@ -299,8 +291,6 @@ namespace NobsCursorCloak.Ui
             hideAfter.ValueChanged += (s, e) => Save(x => x.HideAfterMs = hideAfter.Value);
             recentre.ValueChanged += (s, e) => Save(x => x.RecentreMs = recentre.Value);
             enabled.CheckedChanged += (s, e) => Save(x => x.Enabled = enabled.Checked);
-            simOnly.CheckedChanged += (s, e) => Save(x => x.SimOnly = simOnly.Checked);
-            vrLayer.CheckedChanged += (s, e) => Save(x => x.VrLayer = vrLayer.Checked);
             buttonHeld.CheckedChanged += (s, e) => Save(x => x.PassWhileButtonHeld = buttonHeld.Checked);
             startWithWindows.CheckedChanged += (s, e) => Save(x => x.StartWithWindows = startWithWindows.Checked);
             calibrate.Click += (s, e) => host.Calibrate();
@@ -320,8 +310,6 @@ namespace NobsCursorCloak.Ui
             hideAfter.Value = s.HideAfterMs;
             recentre.Value = s.RecentreMs;
             enabled.Checked = s.Enabled;
-            simOnly.Checked = s.SimOnly;
-            vrLayer.Checked = s.VrLayer;
             buttonHeld.Checked = s.PassWhileButtonHeld;
             startWithWindows.Checked = s.StartWithWindows;
             applying = false;
@@ -333,7 +321,7 @@ namespace NobsCursorCloak.Ui
             var status = host.Status();
             diagram.SetMotion(host.Trail(700, 400), status.VibrationPx);
 
-            string key = status.State + "|" + status.Tuning + "|" + status.Calibrating + "|" +
+            string key = status.State + "|" + status.Layer + "|" + status.Calibrating + "|" +
                          (status.CalibrationRemainingMs / 1000) + "|" + status.CalibrationResult + "|" + api.ClientConnected +
                          "|" + status.Layer;
             if (key == lastStateKey)
@@ -343,8 +331,6 @@ namespace NobsCursorCloak.Ui
             }
             lastStateKey = key;
 
-            vrLayer.Hint = LayerHint(status.Layer);
-            vrLayer.Invalidate();
             statePill.Text = StateLabel(status.State);
             statePill.Tone = Theme.StateColor(status.State);
             stateText.Text = StateDescription(status);
@@ -357,18 +343,6 @@ namespace NobsCursorCloak.Ui
             simTools.Text = api.ClientConnected ? "SimTools connected" : "SimTools not open";
             simTools.Tone = api.ClientConnected ? Theme.Success : Theme.TextDim;
             counts.Text = Counts(status);
-        }
-
-        /// <summary>The VR layer's state, under its switch.</summary>
-        private static string LayerHint(string layer)
-        {
-            switch (layer)
-            {
-                case "filtering": return "Filtering inside MSFS: the sim gets only what passes the ring.";
-                case "failed": return "Loaded in MSFS, but it couldn't reach the sim's mouse input (see the log).";
-                case "off": return "Off: in VR, MSFS sees every movement.";
-                default: return "Starts with MSFS's VR (an OpenXR layer). Restart MSFS after turning it on.";
-            }
         }
 
         private static string Counts(FilterStatus status)
@@ -389,16 +363,16 @@ namespace NobsCursorCloak.Ui
 
         private static string StateDescription(FilterStatus status)
         {
-            string text;
             switch (status.State)
             {
-                case "holding": text = "Holding the cursor still: movement stays inside the ring."; break;
-                case "following": text = "Following the mouse: it moved past the ring."; break;
-                case "paused": text = "Waiting for MSFS: the filter works while the sim is the window in front."; break;
-                default: text = "The filter is off: the mouse is never touched."; break;
+                case "holding": return "Holding the cursor still in MSFS: movement stays inside the ring.";
+                case "following": return "Following the mouse in MSFS: it moved past the ring.";
+                case "paused":
+                    return status.Layer == "failed"
+                        ? "In MSFS, but the filter couldn't reach its mouse input (see the log)."
+                        : "Waiting for MSFS in VR: the filter works only inside the sim's VR session.";
+                default: return "The filter is off: MSFS gets every movement.";
             }
-            if (status.Tuning) text += " Filtering in this window too, so you can tune it here.";
-            return text;
         }
 
         [System.Runtime.InteropServices.DllImport("dwmapi.dll")]

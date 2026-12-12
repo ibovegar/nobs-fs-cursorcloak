@@ -8,9 +8,10 @@
 // movement reaches MSFS as nothing. Clicks, the wheel, software-made and absolute movement
 // always pass.
 //
-// It filters only while the CursorCloak app runs (its settings in shared memory, src/shared.h,
-// and its process alive); otherwise everything passes, as without the layer. In any other
-// OpenXR app it does nothing at all.
+// It filters only while MSFS runs a VR session (between its xrBeginSession and xrEndSession,
+// the only OpenXR calls it wraps), and only while the CursorCloak app runs (its settings in
+// shared memory, src/shared.h, and its process alive); otherwise everything passes, as without
+// the layer. In any other OpenXR app it does nothing at all.
 //
 // Cost: per mouse packet, the filter's arithmetic (well under a microsecond). Nothing runs
 // between packets; nothing is allocated per packet.
@@ -34,6 +35,13 @@ typedef UINT(WINAPI* GetRawInputDataFn)(HRAWINPUT, UINT, LPVOID, PUINT, UINT);
 
 static GetRawInputDataFn g_realGetRawInputData;
 static PFN_xrGetInstanceProcAddr g_nextGetInstanceProcAddr;
+static PFN_xrBeginSession g_nextBeginSession;
+static PFN_xrEndSession g_nextEndSession;
+static PFN_xrDestroySession g_nextDestroySession;
+/* MSFS runs a VR session (begun, not yet ended): only then is the mouse filtered. */
+static volatile LONG g_vrSession;
+/* Set when the session ends: the mouse thread resets the filter (it owns it). */
+static volatile LONG g_resetFilter;
 static LONG g_hookTried;
 /* 1: the hook is in; 0: GetRawInputData not in MSFS's imports; -1: the patch failed. */
 static int g_hookResult;
@@ -164,7 +172,10 @@ static UINT FilterMouse(HRAWINPUT handle, RAWINPUT* input, UINT result)
 
     DWORD now = GetTickCount();
     volatile NccShared* s = App(now);
-    if (!s || !s->enabled) return result;
+    if (!s) return result;
+    s->vrSession = g_vrSession;
+    if (InterlockedExchange(&g_resetFilter, 0)) ncc_filter_reset(&g_filter);
+    if (!s->enabled || !g_vrSession) return result;
 
     /* MSFS may read the same packet twice: decide once. */
     int pass;
@@ -324,7 +335,33 @@ static void InstallHook(void)
     LogLine(text);
 }
 
-/* ── OpenXR: pass everything through ────────────────────────────────────────────────── */
+/* ── OpenXR: pass everything through, noting when the VR session runs ───────────────── */
+
+static void SetVrSession(LONG on)
+{
+    if (InterlockedExchange(&g_vrSession, on) == on) return;
+    if (!on) InterlockedExchange(&g_resetFilter, 1);
+    LogLine(on ? "MSFS started its VR session: filtering" : "MSFS ended its VR session: everything passes");
+}
+
+static XrResult XRAPI_CALL LayerBeginSession(XrSession session, const XrSessionBeginInfo* beginInfo)
+{
+    XrResult result = g_nextBeginSession(session, beginInfo);
+    if (XR_SUCCEEDED(result)) SetVrSession(1);
+    return result;
+}
+
+static XrResult XRAPI_CALL LayerEndSession(XrSession session)
+{
+    SetVrSession(0);
+    return g_nextEndSession(session);
+}
+
+static XrResult XRAPI_CALL LayerDestroySession(XrSession session)
+{
+    SetVrSession(0);
+    return g_nextDestroySession(session);
+}
 
 static XrResult XRAPI_CALL LayerGetInstanceProcAddr(XrInstance instance, const char* name, PFN_xrVoidFunction* function)
 {
@@ -334,7 +371,25 @@ static XrResult XRAPI_CALL LayerGetInstanceProcAddr(XrInstance instance, const c
         return XR_SUCCESS;
     }
     if (!g_nextGetInstanceProcAddr) return XR_ERROR_HANDLE_INVALID;
-    return g_nextGetInstanceProcAddr(instance, name, function);
+    XrResult result = g_nextGetInstanceProcAddr(instance, name, function);
+    /* In MSFS (the hook is in), wrap the session's start and end; nothing else, nowhere else. */
+    if (result != XR_SUCCESS || !name || !function || !*function || g_hookResult != 1) return result;
+    if (strcmp(name, "xrBeginSession") == 0)
+    {
+        g_nextBeginSession = (PFN_xrBeginSession)*function;
+        *function = (PFN_xrVoidFunction)LayerBeginSession;
+    }
+    else if (strcmp(name, "xrEndSession") == 0)
+    {
+        g_nextEndSession = (PFN_xrEndSession)*function;
+        *function = (PFN_xrVoidFunction)LayerEndSession;
+    }
+    else if (strcmp(name, "xrDestroySession") == 0)
+    {
+        g_nextDestroySession = (PFN_xrDestroySession)*function;
+        *function = (PFN_xrVoidFunction)LayerDestroySession;
+    }
+    return result;
 }
 
 static XrResult XRAPI_CALL LayerCreateApiLayerInstance(const XrInstanceCreateInfo* info,

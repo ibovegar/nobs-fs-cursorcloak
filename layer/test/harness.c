@@ -115,6 +115,8 @@ static LRESULT CALLBACK WindowProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lP
     return DefWindowProcA(hwnd, msg, wParam, lParam);
 }
 
+static int BeginFakeSession(XrNegotiateApiLayerRequest* request);
+
 static int Live(const char* dll, int seconds)
 {
     HMODULE user32 = GetModuleHandleA("user32.dll");
@@ -145,6 +147,8 @@ static int Live(const char* dll, int seconds)
         XR_VERSION_PATCH(request.layerApiVersion),
         request.getInstanceProcAddr && request.createApiLayerInstance ? "given" : "MISSING");
     if (result != XR_SUCCESS) return 1;
+    /* The layer filters only during a VR session: start one (a fake runtime under it). */
+    if (!BeginFakeSession(&request)) return 1;
 
     WNDCLASSA wc = { 0 };
     wc.lpfnWndProc = WindowProc;
@@ -214,12 +218,117 @@ static int Reload(const char* dll)
     return 0;
 }
 
+/* ── --session ──────────────────────────────────────────────────────────────────────── */
+
+/* A stand-in for what lies under the layer (the runtime): counts the calls the layer passes on. */
+static int g_fakeBegins, g_fakeEnds, g_fakeOther;
+
+static XrResult XRAPI_CALL FakeBeginSession(XrSession session, const XrSessionBeginInfo* info)
+{
+    (void)session; (void)info;
+    g_fakeBegins++;
+    return XR_SUCCESS;
+}
+
+static XrResult XRAPI_CALL FakeEndSession(XrSession session)
+{
+    (void)session;
+    g_fakeEnds++;
+    return XR_SUCCESS;
+}
+
+static XrResult XRAPI_CALL FakeOther(void)
+{
+    g_fakeOther++;
+    return XR_SUCCESS;
+}
+
+static XrResult XRAPI_CALL FakeGetInstanceProcAddr(XrInstance instance, const char* name, PFN_xrVoidFunction* function)
+{
+    (void)instance;
+    if (strcmp(name, "xrBeginSession") == 0) *function = (PFN_xrVoidFunction)FakeBeginSession;
+    else if (strcmp(name, "xrEndSession") == 0) *function = (PFN_xrVoidFunction)FakeEndSession;
+    else *function = (PFN_xrVoidFunction)FakeOther;
+    return XR_SUCCESS;
+}
+
+static XrResult XRAPI_CALL FakeCreateApiLayerInstance(const XrInstanceCreateInfo* info,
+    const XrApiLayerCreateInfo* layerInfo, XrInstance* instance)
+{
+    (void)info; (void)layerInfo;
+    *instance = (XrInstance)(uintptr_t)1;
+    return XR_SUCCESS;
+}
+
+/*
+ * The loader's steps, with a fake runtime under the layer: negotiate, create the instance, ask
+ * for xrBeginSession / xrEndSession / another function, and call them. The layer must hand back
+ * its own wrappers for the session's start and end (only in "MSFS": this exe's name), pass each
+ * call on exactly once, and leave every other function untouched.
+ */
+static int Session(const char* dll)
+{
+    HMODULE layer = LoadLibraryA(dll);
+    if (!layer) return 2;
+    PFN_xrNegotiateLoaderApiLayerInterface negotiate =
+        (PFN_xrNegotiateLoaderApiLayerInterface)GetProcAddress(layer, "xrNegotiateLoaderApiLayerInterface");
+    XrNegotiateLoaderInfo info = { XR_LOADER_INTERFACE_STRUCT_LOADER_INFO, XR_LOADER_INFO_STRUCT_VERSION,
+        sizeof(XrNegotiateLoaderInfo), 1, 1, XR_MAKE_VERSION(1, 0, 0), XR_MAKE_VERSION(1, 1, 43) };
+    XrNegotiateApiLayerRequest request = { XR_LOADER_INTERFACE_STRUCT_API_LAYER_REQUEST,
+        XR_API_LAYER_INFO_STRUCT_VERSION, sizeof(XrNegotiateApiLayerRequest) };
+    if (!negotiate || negotiate(&info, "XR_APILAYER_NOBS_cursorcloak", &request) != XR_SUCCESS) return 1;
+
+    XrApiLayerNextInfo next = { XR_LOADER_INTERFACE_STRUCT_API_LAYER_NEXT_INFO, XR_API_LAYER_NEXT_INFO_STRUCT_VERSION,
+        sizeof(XrApiLayerNextInfo) };
+    next.nextGetInstanceProcAddr = FakeGetInstanceProcAddr;
+    next.nextCreateApiLayerInstance = FakeCreateApiLayerInstance;
+    XrApiLayerCreateInfo create = { XR_LOADER_INTERFACE_STRUCT_API_LAYER_CREATE_INFO,
+        XR_API_LAYER_CREATE_INFO_STRUCT_VERSION, sizeof(XrApiLayerCreateInfo) };
+    create.nextInfo = &next;
+    XrInstance instance = XR_NULL_HANDLE;
+    XrInstanceCreateInfo instanceInfo = { XR_TYPE_INSTANCE_CREATE_INFO };
+    if (request.createApiLayerInstance(&instanceInfo, &create, &instance) != XR_SUCCESS) return 1;
+
+    PFN_xrVoidFunction begin = NULL, end = NULL, other = NULL;
+    request.getInstanceProcAddr(instance, "xrBeginSession", &begin);
+    request.getInstanceProcAddr(instance, "xrEndSession", &end);
+    request.getInstanceProcAddr(instance, "xrWaitFrame", &other);
+    int wrapped = begin != (PFN_xrVoidFunction)FakeBeginSession && end != (PFN_xrVoidFunction)FakeEndSession;
+    int untouched = other == (PFN_xrVoidFunction)FakeOther;
+    XrSessionBeginInfo beginInfo = { XR_TYPE_SESSION_BEGIN_INFO };
+    ((PFN_xrBeginSession)begin)((XrSession)(uintptr_t)1, &beginInfo);
+    ((PFN_xrEndSession)end)((XrSession)(uintptr_t)1);
+    printf("session start and end wrapped: %s; other functions untouched: %s; passed on: begin %d, end %d\n",
+        wrapped ? "yes" : "NO", untouched ? "yes" : "NO", g_fakeBegins, g_fakeEnds);
+    return wrapped && untouched && g_fakeBegins == 1 && g_fakeEnds == 1 ? 0 : 1;
+}
+
 int main(int argc, char** argv)
 {
+    if (argc >= 3 && strcmp(argv[1], "--session") == 0) return Session(argv[2]);
     if (argc >= 3 && strcmp(argv[1], "--reload") == 0) return Reload(argv[2]);
     if (argc >= 2 && strcmp(argv[1], "--trace") == 0) return Trace();
     if (argc >= 3 && strcmp(argv[1], "--layers") == 0) return Layers(argv[2]);
     if (argc >= 4 && strcmp(argv[1], "--live") == 0) return Live(argv[2], atoi(argv[3]));
     printf("usage: --trace | --layers <MSFS folder> | --live <layer dll> <seconds>\n");
     return 2;
+}
+
+/* Creates the instance over the fake runtime and begins a session through the layer. */
+static int BeginFakeSession(XrNegotiateApiLayerRequest* request)
+{
+    static XrApiLayerNextInfo next = { XR_LOADER_INTERFACE_STRUCT_API_LAYER_NEXT_INFO,
+        XR_API_LAYER_NEXT_INFO_STRUCT_VERSION, sizeof(XrApiLayerNextInfo) };
+    next.nextGetInstanceProcAddr = FakeGetInstanceProcAddr;
+    next.nextCreateApiLayerInstance = FakeCreateApiLayerInstance;
+    XrApiLayerCreateInfo create = { XR_LOADER_INTERFACE_STRUCT_API_LAYER_CREATE_INFO,
+        XR_API_LAYER_CREATE_INFO_STRUCT_VERSION, sizeof(XrApiLayerCreateInfo) };
+    create.nextInfo = &next;
+    XrInstance instance = XR_NULL_HANDLE;
+    XrInstanceCreateInfo instanceInfo = { XR_TYPE_INSTANCE_CREATE_INFO };
+    if (request->createApiLayerInstance(&instanceInfo, &create, &instance) != XR_SUCCESS) return 0;
+    PFN_xrVoidFunction begin = NULL;
+    if (request->getInstanceProcAddr(instance, "xrBeginSession", &begin) != XR_SUCCESS || !begin) return 0;
+    XrSessionBeginInfo beginInfo = { XR_TYPE_SESSION_BEGIN_INFO };
+    return ((PFN_xrBeginSession)begin)((XrSession)(uintptr_t)1, &beginInfo) == XR_SUCCESS;
 }

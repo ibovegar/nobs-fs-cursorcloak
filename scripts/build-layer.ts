@@ -146,4 +146,15 @@ if (reload.status !== 0 || !(reload.stdout ?? '').includes('survived')) {
 console.log(
   '  ok    the layer survives being loaded, unloaded and loaded again (as the OpenXR loader does)',
 )
+
+// It filters only during MSFS's VR session: it wraps the session's start and end (and nothing
+// else), passing each call on. The harness plays the loader with a fake runtime under the layer.
+const session = spawnSync(harness, ['--session', dll], { encoding: 'utf8', timeout: 30_000 })
+if (session.status !== 0) {
+  console.log((session.stdout ?? '').trim())
+  fail(`The layer's VR session wrappers don't work (exit ${session.status}).`)
+}
+console.log(
+  '  ok    the layer follows the VR session (start and end wrapped, everything else untouched)',
+)
 console.log(`✔ ${dll}`)
