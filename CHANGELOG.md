@@ -4,6 +4,8 @@ All notable changes to Nobs CursorCloak. Format: [Keep a Changelog](https://keep
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-12
+
 ### Changed
 
 - CursorCloak now works **only inside MSFS, in VR**. The mouse hook is gone: on the desktop, in
