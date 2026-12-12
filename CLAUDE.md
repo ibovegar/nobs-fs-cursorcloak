@@ -15,7 +15,11 @@ Read `README.md` for what it does and the layout.
   only reads and changes settings through the API (`src/ApiServer.cs`). Keep the API backward
   compatible, or bump both together.
 - **Never trap the pilot's mouse.** Clicks, the wheel and software-injected movement always pass.
-  The filter only ever swallows physical movement inside the deadzone.
+  The filter only ever swallows physical movement inside the deadzone. Turning the mouse off
+  (`MouseOffRule.cs`, opt-in) needs a connected wake button and MSFS in front, and the mouse comes
+  back on as soon as either stops, or the app or its helper goes away (`src/Helper.cs`).
+- **The app never runs elevated.** Only the helper does: a copy of the exe in Program Files, run
+  by a scheduled task, that does nothing but turn the HID mice off and on.
 - **Lightweight, no dependencies.** .NET Framework 4.8 (built into Windows) and the C# 5 compiler
   that comes with it (`csc.exe`): C# 5 only (no `$""`, `?.`, `nameof`, expression bodies or
   auto-property initialisers). No NuGet packages.

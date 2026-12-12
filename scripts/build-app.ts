@@ -70,6 +70,8 @@ const result = spawnSync(
     `/win32icon:${PATHS.icon}`,
     `/win32manifest:${join(PATHS.src, 'app.manifest')}`,
     '/reference:System.dll',
+    // Named pipes and their security, for the helper (src/Helper.cs).
+    '/reference:System.Core.dll',
     '/reference:System.Drawing.dll',
     '/reference:System.Windows.Forms.dll',
     '/reference:System.Web.Extensions.dll',

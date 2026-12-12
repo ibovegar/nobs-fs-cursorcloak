@@ -5,6 +5,11 @@
 // The mouse hook is installed only while it is needed: filter on, and (by default) MSFS the
 // window in front. Otherwise the thread sleeps in GetMessage and Windows never calls us for
 // mouse input. Foreground changes arrive as events (no polling).
+//
+// It also decides when the mouse is turned off (MouseOffRule): the helper (src/Helper.cs) does
+// it, and the wake button (src/ControllerButtons.cs) turns it back on. Their events arrive here
+// as thread messages, so the rule has one thread. In "idle" mode a 4 Hz timer runs while the
+// mouse could turn off by itself; never otherwise.
 using System;
 using System.Collections.Generic;
 using System.Threading;
@@ -26,14 +31,45 @@ namespace NobsCursorCloak
         public int CalibrationRemainingMs;
         /// <summary>The last calibration's result, for the pilot ("Vibration up to 4.2 px: ring set to 7 px").</summary>
         public string CalibrationResult;
+
+        /// <summary>The mouse is turned off now (the helper confirmed it).</summary>
+        public bool MouseOff;
+        /// <summary>HelperStates: unused, missing, starting, ready, failed.</summary>
+        public string Helper;
+        /// <summary>The one-time admin setup was done.</summary>
+        public bool HelperInstalled;
+        /// <summary>The running helper's version ("" until it answered).</summary>
+        public string HelperVersion;
+        public string HelperError;
+        /// <summary>Why the mouse can't be turned off now, for the pilot; null when it can (or the feature is off).</summary>
+        public string MouseOffBlocker;
+        /// <summary>The wake button's controller is connected.</summary>
+        public bool WakePresent;
+        public bool PickingWakeButton;
+        public int PickRemainingMs;
+        /// <summary>How many mice would be turned off.</summary>
+        public int Mice;
     }
 
     internal sealed class FilterHost : IDisposable
     {
         public const int CalibrationMs = 5000;
         private const uint WM_REFRESH = Native.WM_APP + 1;
+        private const uint WM_WAKE_BUTTON = Native.WM_APP + 2;
+        /// <summary>wParam 1: turn the mouse off, 0: on (the window or SimTools).</summary>
+        private const uint WM_MOUSE = Native.WM_APP + 3;
+        private const uint IdleTickMs = 250;
 
         private readonly CloakFilter filter = new CloakFilter();
+        private readonly MouseOffRule mouseOff = new MouseOffRule();
+        private readonly HelperClient helper = new HelperClient();
+        private readonly ControllerButtons controllers = new ControllerButtons();
+        private volatile string mouseOffMode = MouseOffModes.Never;
+        private volatile int mouseOffAfterMs = 3000;
+        /// <summary>The last deliberate move, click or wheel turn (hook thread; the system tick).</summary>
+        private int lastActivityAt;
+        private IntPtr idleTimer = IntPtr.Zero;
+        private volatile int mice;
         private readonly SettingsStore store;
         private readonly ManualResetEvent ready = new ManualResetEvent(false);
         private Thread thread;
@@ -64,6 +100,20 @@ namespace NobsCursorCloak
             this.store = store;
             ApplySettings(store.Current);
             store.Changed += s => ApplySettings(s);
+            helper.Changed += () => Post(WM_REFRESH, 0);
+            controllers.Changed += () => Post(WM_REFRESH, 0);
+            controllers.WakePressed += () => Post(WM_WAKE_BUTTON, 0);
+            controllers.Picked += (id, name, button) => store.Update(s =>
+            {
+                s.WakeDevice = id;
+                s.WakeDeviceName = name;
+                s.WakeButton = button;
+            });
+        }
+
+        private void Post(uint message, int wParam)
+        {
+            if (threadId != 0) Native.PostThreadMessage(threadId, message, new IntPtr(wParam), IntPtr.Zero);
         }
 
         public CloakFilter Filter { get { return filter; } }
@@ -76,6 +126,15 @@ namespace NobsCursorCloak
             thread.Priority = ThreadPriority.Highest;
             thread.Start();
             ready.WaitOne(5000);
+            controllers.Start();
+            helper.Start();
+            CountMice();
+        }
+
+        private void CountMice()
+        {
+            try { mice = MouseDevices.HidMice().Count; }
+            catch (Exception e) { Log.Line("Could not list the mice: " + e.Message); }
         }
 
         private void ApplySettings(Settings s)
@@ -87,8 +146,11 @@ namespace NobsCursorCloak
             simProcesses = s.SimProcesses;
             enabled = s.Enabled;
             simOnly = s.SimOnly;
+            mouseOffMode = s.MouseOff;
+            mouseOffAfterMs = s.MouseOffAfterMs;
+            controllers.Configure(s.WakeDevice, s.WakeButton);
             lastForegroundPid = 0;
-            if (threadId != 0) Native.PostThreadMessage(threadId, WM_REFRESH, IntPtr.Zero, IntPtr.Zero);
+            Post(WM_REFRESH, 0);
         }
 
         private void Run()
@@ -104,9 +166,28 @@ namespace NobsCursorCloak
             Native.MSG msg;
             while (Native.GetMessage(out msg, IntPtr.Zero, 0, 0) > 0)
             {
-                if (msg.message == WM_REFRESH) Refresh(Native.GetForegroundWindow());
+                if (msg.message == WM_REFRESH)
+                {
+                    Refresh(Native.GetForegroundWindow());
+                }
+                else if (msg.message == WM_WAKE_BUTTON)
+                {
+                    mouseOff.Toggle(Environment.TickCount);
+                    UpdateMouseOff();
+                }
+                else if (msg.message == WM_MOUSE)
+                {
+                    if (msg.wParam != IntPtr.Zero) mouseOff.TurnOff();
+                    else mouseOff.TurnOn(Environment.TickCount);
+                    UpdateMouseOff();
+                }
+                else if (msg.message == Native.WM_TIMER && msg.hwnd == IntPtr.Zero && msg.wParam == idleTimer)
+                {
+                    if (mouseOff.Tick(Environment.TickCount, lastActivityAt, filter.Following)) UpdateMouseOff();
+                }
             }
 
+            SetIdleTimer(false);
             RemoveMouseHook();
             if (foregroundHook != IntPtr.Zero) Native.UnhookWinEvent(foregroundHook);
         }
@@ -141,6 +222,75 @@ namespace NobsCursorCloak
             {
                 RemoveMouseHook();
             }
+            UpdateMouseOff();
+        }
+
+        /// <summary>Hook thread: may the mouse be off now; tell the helper and the controllers.</summary>
+        private void UpdateMouseOff()
+        {
+            int now = Environment.TickCount;
+            string mode = mouseOffMode;
+            mouseOff.Mode = mode;
+            mouseOff.AfterMs = mouseOffAfterMs;
+            bool feature = mode != MouseOffModes.Never;
+            helper.Use(feature);
+            bool able = feature && simInFront && helper.Ready && controllers.WakePresent &&
+                        (mode == MouseOffModes.Button || hookActive);
+            mouseOff.SetAble(able, now);
+            controllers.Listen(feature && simInFront && helper.Ready);
+            helper.SetMouseOff(mouseOff.Off);
+            SetIdleTimer(mouseOff.NeedsTicks);
+        }
+
+        private void SetIdleTimer(bool on)
+        {
+            if (on && idleTimer == IntPtr.Zero)
+            {
+                idleTimer = Native.SetTimer(IntPtr.Zero, IntPtr.Zero, IdleTickMs, IntPtr.Zero);
+            }
+            else if (!on && idleTimer != IntPtr.Zero)
+            {
+                Native.KillTimer(IntPtr.Zero, idleTimer);
+                idleTimer = IntPtr.Zero;
+            }
+        }
+
+        /// <summary>Why the mouse can't be turned off now (any thread; for the window and the API).</summary>
+        private string MouseOffBlocker()
+        {
+            string mode = mouseOffMode;
+            if (mode == MouseOffModes.Never) return null;
+            switch (helper.State)
+            {
+                case HelperStates.Missing: return "Needs the one-time admin setup.";
+                case HelperStates.Failed: return "The helper didn't start: " + (helper.LastError ?? "see the log") + ".";
+                case HelperStates.Ready: break;
+                default: return "Starting the helper…";
+            }
+            if (store.Current.WakeButton <= 0) return "Pick a wake button first.";
+            if (!controllers.WakePresent) return "The wake button's controller isn't connected.";
+            if (!simInFront) return "Waits for MSFS to be the window in front.";
+            if (mode == MouseOffModes.Idle && !hookActive) return "Needs the filter on.";
+            return null;
+        }
+
+        /// <summary>The window or SimTools: turn the mouse off (when it may be) or on.</summary>
+        public void SetMouseOff(bool off)
+        {
+            Post(WM_MOUSE, off ? 1 : 0);
+        }
+
+        /// <summary>The next button pressed on a controller (within 10 s) becomes the wake button.</summary>
+        public void PickWakeButton()
+        {
+            controllers.StartPick();
+        }
+
+        /// <summary>The window: after the admin setup, look for the helper again.</summary>
+        public void RecheckHelper()
+        {
+            helper.Recheck();
+            CountMice();
         }
 
         private bool IsSim(string exe)
@@ -176,9 +326,10 @@ namespace NobsCursorCloak
                         int y = System.Runtime.InteropServices.Marshal.ReadInt32(lParam, Native.LL_PT_Y);
                         int time = System.Runtime.InteropServices.Marshal.ReadInt32(lParam, Native.LL_TIME);
                         Native.POINT cursor;
-                        if (Native.GetCursorPos(out cursor) && !filter.OnMove(time, x - cursor.X, y - cursor.Y))
+                        if (Native.GetCursorPos(out cursor))
                         {
-                            return new IntPtr(1);
+                            if (!filter.OnMove(time, x - cursor.X, y - cursor.Y)) return new IntPtr(1);
+                            lastActivityAt = time;
                         }
                     }
                 }
@@ -186,6 +337,11 @@ namespace NobsCursorCloak
                          message == Native.WM_MBUTTONDOWN || message == Native.WM_XBUTTONDOWN)
                 {
                     filter.OnButton(true);
+                    lastActivityAt = Environment.TickCount;
+                }
+                else if (message == Native.WM_MOUSEWHEEL || message == Native.WM_MOUSEHWHEEL)
+                {
+                    lastActivityAt = Environment.TickCount;
                 }
                 else if (message == Native.WM_LBUTTONUP || message == Native.WM_RBUTTONUP ||
                          message == Native.WM_MBUTTONUP || message == Native.WM_XBUTTONUP)
@@ -252,6 +408,16 @@ namespace NobsCursorCloak
                 ? Math.Max(0, CalibrationMs - unchecked(now - calibrationStartedAt))
                 : 0;
             status.CalibrationResult = calibrationResult;
+            status.MouseOff = helper.MouseIsOff;
+            status.Helper = helper.State;
+            status.HelperInstalled = helper.Installed;
+            status.HelperVersion = helper.HelperVersion;
+            status.HelperError = helper.LastError;
+            status.MouseOffBlocker = MouseOffBlocker();
+            status.WakePresent = controllers.WakePresent;
+            status.PickingWakeButton = controllers.Picking;
+            status.PickRemainingMs = controllers.PickRemainingMs;
+            status.Mice = mice;
             return status;
         }
 
@@ -265,6 +431,9 @@ namespace NobsCursorCloak
         {
             if (threadId != 0) Native.PostThreadMessage(threadId, Native.WM_QUIT, IntPtr.Zero, IntPtr.Zero);
             if (thread != null) thread.Join(2000);
+            controllers.Dispose();
+            // Closes the pipe: the helper turns the mouse back on and exits.
+            helper.Dispose();
         }
     }
 }

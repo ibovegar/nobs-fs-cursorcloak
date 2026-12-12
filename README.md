@@ -10,6 +10,8 @@ back. Move the mouse on purpose and the cursor follows as usual; stop, and it is
 - Runs in the tray, starts with Windows (optional), and filters only while MSFS is the window in
   front. Elsewhere the mouse is untouched.
 - Clicks, the wheel and drags always pass (drags: unless you turn that off).
+- Can also turn the mouse off altogether while MSFS is in front, with a button on your HOTAS or
+  yoke to turn it back on (see *Turning the mouse off*).
 - Tiny: a 100 KB exe on the .NET Framework built into Windows. The mouse hook is only installed
   while MSFS is in front, and its decision takes microseconds.
 - Works on its own. With **Nobs SimTools** you can also see and tune it from inside the sim (its
@@ -37,6 +39,32 @@ Other settings: *Hold again after* (how long the cursor keeps following after yo
 *Re-centre time* (how quickly the deadzone catches up with a slow drift, such as the rig tilting
 the desk), *Let everything through while a button is held*, *Only while MSFS is in front*,
 *Start with Windows*.
+
+## Turning the mouse off
+
+MSFS 2024 wakes its cursor on any movement the mouse reports, even movement the filter holds
+back: it reads the mouse's raw input, which arrives whatever the filter decides. So a mouse on
+the rig can also be turned off altogether while MSFS is in front (as Device Manager's *Disable*
+does), and a button on a game controller (HOTAS, yoke, button box) turns it back on.
+
+- **Turn it off**: *Never* (the default), *By the button* (the wake button turns it off and on),
+  or *When idle* (off by itself after *Idle for* seconds without a deliberate move; the button
+  turns it on, or off sooner).
+- **Wake button**: press *Pick*, then the button on your controller.
+- **Admin helper**: turning a device off needs admin rights. *Set up* asks once (a UAC prompt)
+  and installs a small helper: a copy of the app in `%ProgramFiles%\Nobs CursorCloak Helper`
+  (where only admins can change it) and a scheduled task, *Nobs CursorCloak Helper*, that runs
+  it with your admin rights when the app asks. The app itself still runs without admin rights.
+  *Remove*, or uninstalling the app, takes it away again.
+
+Off, the mouse's own buttons and wheel are off too. It only stays off while MSFS is the window in
+front, the helper runs and the wake button's controller is connected; it comes back on as soon as
+one of these stops (Alt+Tab out of MSFS brings it back), when the app exits or crashes, and at a
+restart. The SimTools Mouse page can also turn it on and off (with the VR controllers).
+
+The cost while it is on: the controllers' button reports are read while MSFS is in front (a
+report from another controller is dropped at once), and in *When idle* a timer checks 4 times a
+second.
 
 ## Install
 
@@ -87,7 +115,11 @@ made-up trail), to check the look. Set `NOBS_CURSORCLOAK_DATA` to use another da
 src/
   Program.cs        entry point: single instance, tray icon, --self-test, --snapshot
   CloakFilter.cs    the filter's decision (pure logic; what the diagram draws)
-  FilterHost.cs     the hook thread: mouse hook, foreground events, calibration
+  FilterHost.cs     the hook thread: mouse hook, foreground events, calibration, mouse off/on
+  MouseOffRule.cs   when the mouse is turned off (pure logic)
+  Helper.cs         the admin helper: its setup (task), the elevated side, the app's client
+  MouseDevices.cs   the mice as devices: list, turn off, turn on
+  ControllerButtons.cs  the wake button: raw input from game controllers, picking a button
   ApiServer.cs      the localhost API for Nobs SimTools
   Settings.cs       settings + limits, saved as JSON
   AppPaths.cs       data folder, log, Start with Windows

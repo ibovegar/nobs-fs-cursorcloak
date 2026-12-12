@@ -4,6 +4,8 @@
 //   GET  /api/status      state, settings, the vibration peak and the recent trail (the diagram)
 //   POST /api/settings    a partial settings object (JSON); answers with the status
 //   POST /api/calibrate   starts the 5 s calibration; answers with the status
+//   POST /api/mouse       {"off": true|false}: turn the mouse off (when it may be) or on
+//   POST /api/wake-button/pick   the next controller button pressed (10 s) becomes the wake button
 //
 // Each request is answered and the connection closed. Requests come from the panel only while
 // its page is open (a few per second), so one short-lived worker per request is plenty.
@@ -152,6 +154,23 @@ namespace NobsCursorCloak
                 host.Calibrate();
                 Write(stream, 200, origin, StatusJson());
             }
+            else if (request.Method == "POST" && path == "/api/mouse")
+            {
+                var body = Parse(request.Body);
+                object off;
+                if (body == null || !body.TryGetValue("off", out off) || !(off is bool))
+                {
+                    Write(stream, 400, origin, "{\"error\":\"expected {\\\"off\\\": true|false}\"}");
+                    return;
+                }
+                host.SetMouseOff((bool)off);
+                Write(stream, 200, origin, StatusJson());
+            }
+            else if (request.Method == "POST" && path == "/api/wake-button/pick")
+            {
+                host.PickWakeButton();
+                Write(stream, 200, origin, StatusJson());
+            }
             else
             {
                 Write(stream, 404, origin, "{\"error\":\"not found\"}");
@@ -195,7 +214,23 @@ namespace NobsCursorCloak
             limits["hideAfterMax"] = Limits.HideAfterMax;
             limits["recentreMin"] = Limits.RecentreMin;
             limits["recentreMax"] = Limits.RecentreMax;
+            limits["mouseOffAfterMin"] = Limits.MouseOffAfterMin;
+            limits["mouseOffAfterMax"] = Limits.MouseOffAfterMax;
             d["limits"] = limits;
+
+            // Turning the mouse off (settings.mouseOff); absent in versions before 0.3.0.
+            var mouse = new Dictionary<string, object>();
+            mouse["off"] = status.MouseOff;
+            mouse["helper"] = status.Helper;
+            mouse["helperInstalled"] = status.HelperInstalled;
+            mouse["helperVersion"] = status.HelperVersion;
+            mouse["helperError"] = status.HelperError;
+            mouse["blocker"] = status.MouseOffBlocker;
+            mouse["wakePresent"] = status.WakePresent;
+            mouse["picking"] = status.PickingWakeButton;
+            mouse["pickRemainingMs"] = status.PickRemainingMs;
+            mouse["mice"] = status.Mice;
+            d["mouse"] = mouse;
 
             // [x, y, passed (0/1), age ms], oldest first, x/y in px with one decimal.
             var trail = new List<object>();

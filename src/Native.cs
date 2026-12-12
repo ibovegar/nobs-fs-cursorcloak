@@ -19,7 +19,10 @@ namespace NobsCursorCloak
         public const int WM_MBUTTONUP = 0x0208;
         public const int WM_XBUTTONDOWN = 0x020B;
         public const int WM_XBUTTONUP = 0x020C;
+        public const int WM_MOUSEWHEEL = 0x020A;
+        public const int WM_MOUSEHWHEEL = 0x020E;
         public const uint WM_QUIT = 0x0012;
+        public const uint WM_TIMER = 0x0113;
         public const uint WM_APP = 0x8000;
 
         /// <summary>MSLLHOOKSTRUCT.flags: the event was injected by software, not a device.</summary>
@@ -93,6 +96,14 @@ namespace NobsCursorCloak
 
         [DllImport("user32.dll")]
         public static extern IntPtr GetForegroundWindow();
+
+        /// <summary>With no window: WM_TIMER goes to the calling thread's queue.</summary>
+        [DllImport("user32.dll")]
+        public static extern IntPtr SetTimer(IntPtr hWnd, IntPtr nIDEvent, uint uElapse, IntPtr lpTimerFunc);
+
+        [DllImport("user32.dll")]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        public static extern bool KillTimer(IntPtr hWnd, IntPtr uIDEvent);
 
         [DllImport("user32.dll")]
         public static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint lpdwProcessId);

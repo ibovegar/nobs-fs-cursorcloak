@@ -27,6 +27,13 @@ namespace NobsCursorCloak
             TrailIsThinnedOldestFirst();
             CalibrationPicksARingOutsideTheVibration();
             SettingsAreClamped();
+            MouseOffSettingsAreChecked();
+            ControllerIdsSurviveARestart();
+            IdleTurnsTheMouseOff();
+            ADeliberateMoveRestartsTheIdleTime();
+            TheWakeButtonToggles();
+            ButtonModeNeverTurnsOffByItself();
+            TheMouseComesBackWhenItMayNotBeOff();
 
             output.WriteLine(failures == 0 ? "self-test: all checks passed" : "self-test: " + failures + " check(s) FAILED");
             output.Flush();
@@ -196,6 +203,105 @@ namespace NobsCursorCloak
             patch["unknown"] = "ignored";
             s.Apply(patch);
             Check("settings from the API are clamped", s.RadiusPx == Limits.RadiusMax && s.HideAfterMs == Limits.HideAfterMin && !s.Enabled);
+        }
+
+        private static void MouseOffSettingsAreChecked()
+        {
+            var s = new Settings();
+            var patch = new Dictionary<string, object>();
+            patch["mouseOff"] = "sometimes";
+            patch["mouseOffAfterMs"] = 10;
+            patch["wakeButton"] = 3;
+            s.Apply(patch);
+            bool refused = s.MouseOff == MouseOffModes.Never && s.MouseOffAfterMs == Limits.MouseOffAfterMin &&
+                           s.WakeButton == 0;
+            patch.Clear();
+            patch["mouseOff"] = "idle";
+            patch["wakeDevice"] = "vid_044f&pid_b10a";
+            patch["wakeButton"] = 3;
+            s.Apply(patch);
+            Check("mouse-off settings: an unknown mode and a button without a controller are refused",
+                refused && s.MouseOff == MouseOffModes.Idle && s.WakeDevice == "VID_044F&PID_B10A" && s.WakeButton == 3);
+        }
+
+        private static void ControllerIdsSurviveARestart()
+        {
+            string id = ControllerButtons.IdFromPath(@"\\?\HID#VID_044F&PID_B10A&MI_00#7&2b4f9a1&0&0000#{4d1e55b2-f16f-11cf-88cb-001111000030}");
+            Check("a controller is known by its hardware id (" + id + "), not its port", id == "VID_044F&PID_B10A&MI_00" &&
+                  ControllerButtons.IdFromPath("garbage") == "");
+        }
+
+        private static MouseOffRule NewRule(string mode)
+        {
+            var r = new MouseOffRule();
+            r.Mode = mode;
+            r.AfterMs = 3000;
+            return r;
+        }
+
+        private static void IdleTurnsTheMouseOff()
+        {
+            var r = NewRule(MouseOffModes.Idle);
+            int t = 10000;
+            r.SetAble(true, t);
+            int lastMove = t;
+            bool early = false;
+            for (; t < 12900; t += 250) early |= r.Tick(t, lastMove, false);
+            bool waitsWhileFollowing = !r.Tick(13500, lastMove, true) && !r.Off;
+            bool off = r.Tick(13500, lastMove, false) && r.Off;
+            Check("idle: off after 3 s without a deliberate move, not sooner, not while following",
+                !early && waitsWhileFollowing && off && !r.NeedsTicks);
+        }
+
+        private static void ADeliberateMoveRestartsTheIdleTime()
+        {
+            var r = NewRule(MouseOffModes.Idle);
+            r.SetAble(true, 0);
+            bool off1 = r.Tick(2900, 2000, false);
+            bool off2 = r.Tick(4900, 2000, false);
+            bool off3 = r.Tick(5000, 2000, false);
+            Check("idle: a move at 2 s puts it off until 5 s", !off1 && !off2 && off3);
+        }
+
+        private static void TheWakeButtonToggles()
+        {
+            var r = NewRule(MouseOffModes.Idle);
+            r.SetAble(true, 0);
+            r.Tick(5000, 0, false);
+            bool wasOff = r.Off;
+            r.Toggle(6000);
+            bool on = !r.Off;
+            // Turned on by the button: idle counts from then, not from the last move long ago.
+            bool staysOn = !r.Tick(8000, 0, false);
+            bool offAgain = r.Tick(9000, 0, false);
+            r.Toggle(9500);
+            r.Toggle(9600);
+            Check("the wake button turns it on, idle counts again from then; pressed twice, off and on",
+                wasOff && on && staysOn && offAgain && r.Off);
+        }
+
+        private static void ButtonModeNeverTurnsOffByItself()
+        {
+            var r = NewRule(MouseOffModes.Button);
+            r.SetAble(true, 0);
+            bool idle = r.Tick(60000, 0, false) || r.Off || r.NeedsTicks;
+            r.Toggle(61000);
+            Check("button mode: never off by itself, off by the button", !idle && r.Off);
+        }
+
+        private static void TheMouseComesBackWhenItMayNotBeOff()
+        {
+            var r = NewRule(MouseOffModes.Button);
+            r.SetAble(true, 0);
+            r.Toggle(100);
+            bool changed = r.SetAble(false, 200);
+            bool on = !r.Off;
+            r.Toggle(300);
+            bool stillOn = !r.Off;
+            var idle = NewRule(MouseOffModes.Idle);
+            bool neverAble = !idle.Tick(60000, 0, false) && !idle.Off;
+            Check("leaving MSFS (or losing the helper or the controller) turns it on; it can't go off then",
+                changed && on && stillOn && neverAble);
         }
     }
 }

@@ -18,6 +18,24 @@ namespace NobsCursorCloak
         public const int HideAfterMax = 5000;
         public const int RecentreMin = 50;
         public const int RecentreMax = 2000;
+        public const int MouseOffAfterMin = 1000;
+        public const int MouseOffAfterMax = 30000;
+    }
+
+    /// <summary>When the mouse is turned off (Settings.MouseOff).</summary>
+    internal static class MouseOffModes
+    {
+        /// <summary>Never: the mouse is only ever filtered.</summary>
+        public const string Never = "never";
+        /// <summary>Only by the wake button (it turns the mouse off and on).</summary>
+        public const string Button = "button";
+        /// <summary>After MouseOffAfterMs without a deliberate move, and by the wake button.</summary>
+        public const string Idle = "idle";
+
+        public static bool IsValid(string mode)
+        {
+            return mode == Never || mode == Button || mode == Idle;
+        }
     }
 
     internal sealed class Settings
@@ -38,6 +56,16 @@ namespace NobsCursorCloak
         public bool StartWithWindows;
         /// <summary>The processes that count as the sim.</summary>
         public string[] SimProcesses = { "FlightSimulator2024.exe", "FlightSimulator.exe" };
+        /// <summary>When the mouse is turned off while MSFS is in front (MouseOffModes).</summary>
+        public string MouseOff = MouseOffModes.Never;
+        /// <summary>In "idle" mode: turned off after this long without a deliberate move.</summary>
+        public int MouseOffAfterMs = 3000;
+        /// <summary>The wake button's controller (such as VID_044F&amp;PID_B10A), "" for none.</summary>
+        public string WakeDevice = "";
+        /// <summary>The controller's name, as it calls itself, for the window.</summary>
+        public string WakeDeviceName = "";
+        /// <summary>The button's number on that controller (1-based), 0 for none.</summary>
+        public int WakeButton;
 
         public Settings Clone()
         {
@@ -57,6 +85,11 @@ namespace NobsCursorCloak
             d["passWhileButtonHeld"] = PassWhileButtonHeld;
             d["startWithWindows"] = StartWithWindows;
             d["simProcesses"] = SimProcesses;
+            d["mouseOff"] = MouseOff;
+            d["mouseOffAfterMs"] = MouseOffAfterMs;
+            d["wakeDevice"] = WakeDevice;
+            d["wakeDeviceName"] = WakeDeviceName;
+            d["wakeButton"] = WakeButton;
             return d;
         }
 
@@ -73,6 +106,14 @@ namespace NobsCursorCloak
             if (TryInt(patch, "radiusPx", out n)) RadiusPx = n;
             if (TryInt(patch, "hideAfterMs", out n)) HideAfterMs = n;
             if (TryInt(patch, "recentreMs", out n)) RecentreMs = n;
+            if (TryInt(patch, "mouseOffAfterMs", out n)) MouseOffAfterMs = n;
+            if (TryInt(patch, "wakeButton", out n)) WakeButton = n;
+            var text = patch.TryGetValue("mouseOff", out v) ? v as string : null;
+            if (text != null && MouseOffModes.IsValid(text)) MouseOff = text;
+            text = patch.TryGetValue("wakeDevice", out v) ? v as string : null;
+            if (text != null) WakeDevice = text.Trim().ToUpperInvariant();
+            text = patch.TryGetValue("wakeDeviceName", out v) ? v as string : null;
+            if (text != null) WakeDeviceName = text.Trim();
             if (patch.TryGetValue("simProcesses", out v) && v is object[])
             {
                 var names = new List<string>();
@@ -91,6 +132,11 @@ namespace NobsCursorCloak
             RadiusPx = Math.Max(Limits.RadiusMin, Math.Min(Limits.RadiusMax, RadiusPx));
             HideAfterMs = Math.Max(Limits.HideAfterMin, Math.Min(Limits.HideAfterMax, HideAfterMs));
             RecentreMs = Math.Max(Limits.RecentreMin, Math.Min(Limits.RecentreMax, RecentreMs));
+            MouseOffAfterMs = Math.Max(Limits.MouseOffAfterMin, Math.Min(Limits.MouseOffAfterMax, MouseOffAfterMs));
+            if (!MouseOffModes.IsValid(MouseOff)) MouseOff = MouseOffModes.Never;
+            if (WakeDevice == null) WakeDevice = "";
+            if (WakeDeviceName == null) WakeDeviceName = "";
+            if (WakeButton < 0 || WakeDevice.Length == 0) WakeButton = 0;
         }
 
         private static bool TryInt(IDictionary<string, object> patch, string key, out int value)
