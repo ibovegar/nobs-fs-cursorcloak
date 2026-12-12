@@ -22,6 +22,11 @@ All notable changes to Nobs CursorCloak. Format: [Keep a Changelog](https://keep
 - The window's top is one line, what the filter is doing now; the logo and the title are gone
   (the title bar has the name).
 
+### Fixed
+
+- With a large deadzone, its size ("50 px") was cut off under the diagram: it now moves inside
+  the ring.
+
 ## [0.2.0] - 2026-12-11
 
 ### Changed

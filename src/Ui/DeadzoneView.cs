@@ -197,9 +197,12 @@ namespace NobsCursorCloak.Ui
                 }
             }
 
-            // The radius, under the centre.
+            // The radius, under the ring; inside it, above its bottom, when that would leave the view.
+            float labelH = 22 * s;
+            float labelY = c.Y + zr + 4 * s;
+            if (labelY + labelH > Height) labelY = c.Y + zr - 6 * s - labelH;
             TextRenderer.DrawText(g, radiusPx + " px", Theme.Value,
-                new Rectangle((int)(c.X - 60 * s), (int)(c.Y + zr + 4 * s), (int)(120 * s), (int)(22 * s)),
+                new Rectangle((int)(c.X - 60 * s), (int)labelY, (int)(120 * s), (int)labelH),
                 Theme.Accent, TextFormatFlags.HorizontalCenter | TextFormatFlags.Top);
         }
 
