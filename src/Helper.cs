@@ -14,7 +14,8 @@
 // them on at a restart anyway (the disable doesn't persist).
 //
 // Protocol (lines of UTF-8): "hello" → "ok <protocol> <version>", "off" → "ok <mice turned off>",
-// "on" → "ok", "quit" → "ok" and the helper exits; failures answer "error <why>".
+// "on" → "ok", "quit" → "ok" and the helper exits; failures answer "error <why>". A line over
+// 32 bytes isn't the app: the helper answers an error and hangs up.
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -251,6 +252,8 @@ namespace NobsCursorCloak
     {
         /// <summary>Exits when the app hasn't connected this soon after the start.</summary>
         private const int ConnectWaitMs = 30000;
+        /// <summary>The longest command ("hello", "quit" and a line end fit with room to spare).</summary>
+        private const int MaxCommandBytes = 32;
 
         public static int Run(string sid)
         {
@@ -293,15 +296,21 @@ namespace NobsCursorCloak
 
         private static void Serve(Stream pipe)
         {
-            var encoding = new UTF8Encoding(false);
-            var reader = new StreamReader(pipe, encoding);
-            var writer = new StreamWriter(pipe, encoding);
+            var writer = new StreamWriter(pipe, new UTF8Encoding(false));
             writer.AutoFlush = true;
             try
             {
                 string line;
-                while ((line = reader.ReadLine()) != null)
+                bool tooLong;
+                while ((line = ReadCommand(pipe, out tooLong)) != null)
                 {
+                    if (tooLong)
+                    {
+                        // Not the app: hang up (the mice come back on as the helper exits).
+                        Log.Line("Helper: a command over " + MaxCommandBytes + " bytes, closing");
+                        writer.WriteLine("error command too long");
+                        return;
+                    }
                     string command = line.Trim();
                     if (command == "hello") writer.WriteLine("ok " + HelperSetup.Protocol + " " + BuildInfo.Version);
                     else if (command == "off") writer.WriteLine(TurnOff());
@@ -317,6 +326,30 @@ namespace NobsCursorCloak
             catch (IOException)
             {
                 // The app went away.
+            }
+        }
+
+        /// <summary>
+        /// One command line, read a byte at a time into a buffer of fixed size: an elevated
+        /// process never holds more of what another program sends than this. Null at the end
+        /// of the stream; tooLong when a line doesn't fit (the rest is not read).
+        /// </summary>
+        internal static string ReadCommand(Stream pipe, out bool tooLong)
+        {
+            var bytes = new byte[MaxCommandBytes];
+            int count = 0;
+            tooLong = false;
+            while (true)
+            {
+                int b = pipe.ReadByte();
+                if (b < 0) return count > 0 ? Encoding.ASCII.GetString(bytes, 0, count) : null;
+                if (b == '\n') return Encoding.ASCII.GetString(bytes, 0, count);
+                if (count == bytes.Length)
+                {
+                    tooLong = true;
+                    return "";
+                }
+                bytes[count++] = (byte)b;
             }
         }
 

@@ -29,6 +29,7 @@ namespace NobsCursorCloak
             SettingsAreClamped();
             MouseOffSettingsAreChecked();
             ControllerIdsSurviveARestart();
+            TheHelperRefusesLongCommands();
             IdleTurnsTheMouseOff();
             ADeliberateMoveRestartsTheIdleTime();
             TheWakeButtonToggles();
@@ -222,6 +223,22 @@ namespace NobsCursorCloak
             s.Apply(patch);
             Check("mouse-off settings: an unknown mode and a button without a controller are refused",
                 refused && s.MouseOff == MouseOffModes.Idle && s.WakeDevice == "VID_044F&PID_B10A" && s.WakeButton == 3);
+        }
+
+        private static void TheHelperRefusesLongCommands()
+        {
+            var input = new MemoryStream(System.Text.Encoding.ASCII.GetBytes(
+                "hello\r\noff\n" + new string('x', 100000) + "\non\n"));
+            bool tooLong;
+            string first = HelperServer.ReadCommand(input, out tooLong);
+            bool firstOk = first.Trim() == "hello" && !tooLong;
+            string second = HelperServer.ReadCommand(input, out tooLong);
+            bool secondOk = second == "off" && !tooLong;
+            HelperServer.ReadCommand(input, out tooLong);
+            // It stopped at the cap: it never read (or held) the rest of the long line.
+            // "hello\r\n" and "off\n" are 11 bytes; it stops at the 33rd byte of the long line.
+            bool stopped = tooLong && input.Position == 11 + 33;
+            Check("the helper reads commands, and stops at 32 bytes on a longer line", firstOk && secondOk && stopped);
         }
 
         private static void ControllerIdsSurviveARestart()
