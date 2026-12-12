@@ -77,19 +77,20 @@ namespace NobsCursorCloak.Ui
         // The window: a header across the top, then three columns. Left: the circle diagram, as
         // large as the window allows. Then two columns of settings, fixed width: the filter's,
         // and turning the mouse off with the app's own. Sizes are at 96 DPI, scaled by S().
-        private const int DefaultWidth = 1460;
+        private const int DefaultWidth = 1436;
         private const int DefaultHeight = 700;
-        private const int MinWidth = 1220;
+        private const int MinWidth = 1196;
         private const int MinHeight = 680;
         private const int Edge = 24;
         private const int ColumnGap = 64;
         private const int RightWidth = 400;
-        private const int MouseGap = 64;
+        private const int MouseGap = 40;
         private const int MouseWidth = 380;
         private const int HeaderTop = 18;
         private const int HeaderH = 30;
         private const int PillW = 150;
         private const int HintH = 36;
+        private const int HeadingH = 24;
         private const int SmallestDiagram = 260;
 
         /// <summary>One row of the settings column: its height and the space above it.</summary>
@@ -102,6 +103,7 @@ namespace NobsCursorCloak.Ui
 
         private readonly List<Row> settingsColumn = new List<Row>();
         private readonly List<Row> mouseColumn = new List<Row>();
+        private readonly Label diagramTitle = new Label();
 
         private int S(int value)
         {
@@ -123,6 +125,11 @@ namespace NobsCursorCloak.Ui
             stateText.TextAlign = ContentAlignment.MiddleLeft;
             content.Controls.Add(stateText);
 
+            diagramTitle.Text = "Mouse movement";
+            diagramTitle.Font = Theme.Section;
+            diagramTitle.ForeColor = Theme.Text;
+            diagramTitle.BackColor = Color.Transparent;
+            content.Controls.Add(diagramTitle);
             content.Controls.Add(diagram);
             diagramHint.Text = "Drag the pink ring or turn the mouse wheel over it. Grey dots: movement held back. " +
                                "Pink: the cursor moved. Dashed: the vibration peak; keep the ring just outside it.";
@@ -131,12 +138,13 @@ namespace NobsCursorCloak.Ui
             diagramHint.TextAlign = ContentAlignment.TopCenter;
             content.Controls.Add(diagramHint);
 
-            radius.Text = "Deadzone radius";
+            radius.Text = "Radius";
             radius.Hint = "Movement inside the ring is filtered out.";
             radius.Minimum = Limits.RadiusMin;
             radius.Maximum = Limits.RadiusMax;
             radius.Unit = "px";
-            AddRow(radius, 52, 0);
+            AddRow(MakeLabel("Deadzone", Theme.Section, Theme.Text), HeadingH, 0);
+            AddRow(radius, 52, 6);
 
             calibrate.Text = "Calibrate (5 s, hands off the mouse)";
             AddRow(calibrate, 40, 8);
@@ -172,8 +180,7 @@ namespace NobsCursorCloak.Ui
             AddRow(recentre, 52, 4);
 
             // The second column: turning the mouse off, then the app's own settings.
-            var heading = MakeLabel("Turn the mouse off", Theme.Section, Theme.Text);
-            AddMouseRow(heading, 24, 0);
+            AddMouseRow(MakeLabel("Turn the mouse off", Theme.Section, Theme.Text), HeadingH, 0);
             var explain = MakeLabel("MSFS wakes its cursor on any movement the mouse reports, however small. " +
                                     "Turned off, the mouse reports nothing; a button on your HOTAS or yoke turns it back on.",
                 Theme.Small, Theme.TextDim);
@@ -265,12 +272,15 @@ namespace NobsCursorCloak.Ui
             PlaceColumn(settingsColumn, rightX, top, rightW);
 
             // The diagram, as large as the space at the left allows, centred in it.
+            // Its heading on the same line as the columns' headings.
             int leftW = rightX - S(ColumnGap) - edge;
-            int availableH = h - top - S(8 + HintH) - edge;
+            diagramTitle.SetBounds(edge, top, leftW, S(HeadingH));
+            int diagramTop = top + S(HeadingH + 8);
+            int availableH = h - diagramTop - S(8 + HintH) - edge;
             int size = Math.Max(S(SmallestDiagram), Math.Min(leftW, availableH));
             int x = edge + Math.Max(0, (leftW - size) / 2);
-            diagram.SetBounds(x, top, size, size);
-            diagramHint.SetBounds(x, top + size + S(8), size, S(HintH));
+            diagram.SetBounds(x, diagramTop, size, size);
+            diagramHint.SetBounds(x, diagramTop + size + S(8), size, S(HintH));
         }
 
         /// <summary>One line across the top: the state pill (as wide as its text), then what it means.</summary>
