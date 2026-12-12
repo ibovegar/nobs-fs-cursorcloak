@@ -1,6 +1,6 @@
 # Renders installer/assets/logo.svg (the CursorCloak logo, 28 x 28) into the app's and the
 # installer's images:
-#   icon.png     256 px (also embedded in the exe: the window's header logo)
+#   icon.png     256 px
 #   icon.ico     16-256 px (the exe, the tray, the installer)
 #   header.bmp   150 x 57, sidebar.bmp 164 x 314 (the installer's pages)
 #

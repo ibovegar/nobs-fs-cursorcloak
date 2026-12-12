@@ -19,6 +19,8 @@ All notable changes to Nobs CursorCloak. Format: [Keep a Changelog](https://keep
 ### Changed
 
 - The window is wider: a second column for turning the mouse off and the app's own settings.
+- The window's top is one line, what the filter is doing now; the logo and the title are gone
+  (the title bar has the name).
 
 ## [0.2.0] - 2026-12-11
 

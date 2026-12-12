@@ -88,7 +88,7 @@ namespace NobsCursorCloak.Ui
         private const int MouseWidth = 380;
         private const int HeaderTop = 18;
         private const int HeaderH = 30;
-        private const int StateH = 22;
+        private const int PillW = 150;
         private const int HintH = 36;
         private const int SmallestDiagram = 260;
 
@@ -102,8 +102,6 @@ namespace NobsCursorCloak.Ui
 
         private readonly List<Row> settingsColumn = new List<Row>();
         private readonly List<Row> mouseColumn = new List<Row>();
-        private Label title;
-        private readonly LogoView logo = new LogoView();
 
         private int S(int value)
         {
@@ -117,12 +115,12 @@ namespace NobsCursorCloak.Ui
             Controls.Add(content);
             content.Resize += (s, e) => LayoutContent();
 
-            content.Controls.Add(logo);
-            title = MakeLabel(AppPaths.ProductName, Theme.Title, Theme.Text);
-            content.Controls.Add(title);
+            // The header: what the filter does now, as a pill and a line beside it.
+            statePill.AlignLeft = true;
             content.Controls.Add(statePill);
             stateText.ForeColor = Theme.TextMid;
-            stateText.Font = Theme.Small;
+            stateText.Font = Theme.Body;
+            stateText.TextAlign = ContentAlignment.MiddleLeft;
             content.Controls.Add(stateText);
 
             content.Controls.Add(diagram);
@@ -250,19 +248,13 @@ namespace NobsCursorCloak.Ui
         /// <summary>Places everything for the current size and DPI.</summary>
         private void LayoutContent()
         {
-            if (title == null) return;
+            if (mouseColumn.Count == 0) return;
             int w = content.ClientSize.Width;
             int h = content.ClientSize.Height;
             int edge = S(Edge);
 
-            // The logo at the left, the title and the state line beside it.
-            int logoSize = S(HeaderH + 2 + StateH);
-            logo.SetBounds(edge, S(HeaderTop), logoSize, logoSize);
-            int textX = edge + logoSize + S(14);
-            title.SetBounds(textX, S(HeaderTop), S(420), S(HeaderH));
-            statePill.SetBounds(w - edge - S(160), S(HeaderTop), S(160), S(HeaderH));
-            stateText.SetBounds(textX, S(HeaderTop + HeaderH + 2), w - edge - textX, S(StateH));
-            int top = S(HeaderTop + HeaderH + 2 + StateH + 16);
+            PlaceHeader();
+            int top = S(HeaderTop + HeaderH + 18);
 
             // The two settings columns, at the right.
             int mouseW = S(MouseWidth);
@@ -279,6 +271,16 @@ namespace NobsCursorCloak.Ui
             int x = edge + Math.Max(0, (leftW - size) / 2);
             diagram.SetBounds(x, top, size, size);
             diagramHint.SetBounds(x, top + size + S(8), size, S(HintH));
+        }
+
+        /// <summary>One line across the top: the state pill (as wide as its text), then what it means.</summary>
+        private void PlaceHeader()
+        {
+            int edge = S(Edge);
+            int pillW = Math.Min(S(PillW), TextRenderer.MeasureText(statePill.Text.ToUpperInvariant(), Theme.Label).Width + S(28));
+            statePill.SetBounds(edge, S(HeaderTop), pillW, S(HeaderH));
+            int textX = edge + pillW + S(12);
+            stateText.SetBounds(textX, S(HeaderTop), Math.Max(0, content.ClientSize.Width - edge - textX), S(HeaderH));
         }
 
         private void PlaceColumn(List<Row> column, int x, int top, int width)
@@ -504,6 +506,7 @@ namespace NobsCursorCloak.Ui
             stateText.Text = status.MouseOff
                 ? "The mouse is turned off: MSFS sees no movement at all. The wake button turns it back on."
                 : StateDescription(status);
+            PlaceHeader();
             calibrate.Enabled = !status.Calibrating;
             calibrate.Text = status.Calibrating
                 ? "Measuring… " + Math.Max(1, (status.CalibrationRemainingMs + 999) / 1000) + " s, hands off"
