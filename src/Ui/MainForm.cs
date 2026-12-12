@@ -77,14 +77,14 @@ namespace NobsCursorCloak.Ui
         // The window: a header across the top, then three columns. Left: the circle diagram, as
         // large as the window allows. Then two columns of settings, fixed width: the filter's,
         // and turning the mouse off with the app's own. Sizes are at 96 DPI, scaled by S().
-        private const int DefaultWidth = 1400;
+        private const int DefaultWidth = 1460;
         private const int DefaultHeight = 700;
-        private const int MinWidth = 1160;
+        private const int MinWidth = 1220;
         private const int MinHeight = 680;
         private const int Edge = 24;
-        private const int ColumnGap = 36;
+        private const int ColumnGap = 64;
         private const int RightWidth = 400;
-        private const int MouseGap = 32;
+        private const int MouseGap = 64;
         private const int MouseWidth = 380;
         private const int HeaderTop = 18;
         private const int HeaderH = 30;
