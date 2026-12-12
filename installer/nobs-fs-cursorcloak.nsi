@@ -37,6 +37,7 @@ SetCompressor /SOLID lzma
 ; The VR layer's registration with OpenXR (the app writes it; the uninstaller removes it).
 !define OPENXR_LAYERS_KEY "SOFTWARE\Khronos\OpenXR\1\ApiLayers\Implicit"
 !define LAYER_MANIFEST "nobs-cursorcloak-layer.json"
+!define LAYER_DLL "nobs-cursorcloak-layer.dll"
 !define UNINSTALL_KEY_REAL "Software\Microsoft\Windows\CurrentVersion\Uninstall\NobsCursorCloak"
 !define UNINSTALL_KEY_TEST "Software\Microsoft\Windows\CurrentVersion\Uninstall\NobsCursorCloakTest"
 !define TEST_MARKER "test-install.txt"
@@ -171,7 +172,19 @@ FunctionEnd
 
 ; ── Install ────────────────────────────────────────────────────────────────────
 Section "Install"
-  ; Replace the previous version completely. The settings (data folder) are kept.
+  ; Every OpenXR app loads the VR layer (Pimax Home, for one), and a loaded DLL can't be
+  ; overwritten, but it can be renamed: move it aside, so the new one can be written. The app
+  ; holding it keeps its copy until it restarts; the next install deletes it (RMDir below).
+  ${If} ${FileExists} "$INSTDIR\${LAYER_DLL}"
+    Delete "$INSTDIR\${LAYER_DLL}"
+    ${If} ${FileExists} "$INSTDIR\${LAYER_DLL}"
+      GetTempFileName $0 "$INSTDIR"
+      Delete $0
+      Rename "$INSTDIR\${LAYER_DLL}" "$0"
+    ${EndIf}
+  ${EndIf}
+  ; Replace the previous version completely (a file still in use stays). The settings (data
+  ; folder) are kept.
   RMDir /r "$INSTDIR"
   SetOutPath "$INSTDIR"
   File /r "${APP_DIR}\*.*"

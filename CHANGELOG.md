@@ -4,6 +4,13 @@ All notable changes to Nobs CursorCloak. Format: [Keep a Changelog](https://keep
 
 ## [Unreleased]
 
+## [0.3.1] - 2026-12-12
+
+### Fixed
+
+- The installer no longer stops with "Error opening file for writing" when another VR app (Pimax
+  Home, for one) has the VR layer loaded: every OpenXR app loads it, and it does nothing there.
+
 ## [0.3.0] - 2026-12-12
 
 ### Added

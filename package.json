@@ -1,7 +1,7 @@
 {
   "name": "nobs-fs-cursorcloak",
   "private": true,
-  "version": "0.3.0",
+  "version": "0.3.1",
   "description": "Nobs CursorCloak: keeps a motion rig's vibration from waking the mouse cursor in MSFS (VR).",
   "type": "module",
   "engines": {
