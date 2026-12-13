@@ -2,7 +2,7 @@
 // with Windows' .NET Framework 4.8 (no SDK to install; C# 5). Then runs the exe's --self-test
 // and fails the build if any check fails.
 //
-//   pnpm build   → dist/app/Nobs CursorCloak.exe (+ .exe.config, icon.ico)
+//   pnpm build   → dist/app/Nobs CursorCloak.exe (+ .exe.config, icon.ico, mouse.ico, tray.ico)
 import { spawnSync } from 'node:child_process'
 import { copyFileSync, existsSync, mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -86,6 +86,8 @@ if (result.status !== 0) fail(`csc failed (exit ${result.status}).`)
 
 copyFileSync(join(PATHS.src, 'app.config'), `${exe}.config`)
 copyFileSync(PATHS.icon, join(PATHS.distApp, 'icon.ico'))
+copyFileSync(PATHS.mouseIcon, join(PATHS.distApp, 'mouse.ico'))
+copyFileSync(PATHS.trayIcon, join(PATHS.distApp, 'tray.ico'))
 
 // The built exe checks its own filter logic (no mouse, no window).
 const test = spawnSync(exe, ['--self-test'], { encoding: 'utf8', timeout: 30_000 })

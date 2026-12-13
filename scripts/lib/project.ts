@@ -16,11 +16,15 @@ export const PATHS = {
   layer: join(ROOT, 'layer'),
   /** Generated sources (BuildInfo.cs). */
   obj: join(ROOT, 'dist', 'obj'),
-  /** The built app: the exe, its config and icon. What the installer installs. */
+  /** The built app: the exe, its config and icons. What the installer installs. */
   distApp: join(ROOT, 'dist', 'app'),
   distInstaller: join(ROOT, 'dist', 'installer'),
   installerScript: join(ROOT, 'installer', 'nobs-fs-cursorcloak.nsi'),
   icon: join(ROOT, 'installer', 'assets', 'icon.ico'),
+  /** The mouse alone: the window's title bar and taskbar button (generate-icons.ps1). */
+  mouseIcon: join(ROOT, 'installer', 'assets', 'mouse.ico'),
+  /** The mouse alone, a little bigger: the tray (generate-icons.ps1). */
+  trayIcon: join(ROOT, 'installer', 'assets', 'tray.ico'),
 } as const
 
 /** The product version: package.json is the single source of truth. */

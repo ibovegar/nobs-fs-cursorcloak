@@ -56,7 +56,8 @@ namespace NobsCursorCloak.Ui
             ClientSize = new Size(S(DefaultWidth), S(DefaultHeight));
             MinimumSize = SizeFromClientSize(new Size(S(MinWidth), S(MinHeight)));
             StartPosition = FormStartPosition.CenterScreen;
-            try { Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath); } catch { }
+            // The mouse alone in the title bar and on the taskbar button (the logo is the shortcuts').
+            Icon = Program.AppIcon("mouse.ico", SystemInformation.IconSize);
 
             BuildLayout();
             Wire();

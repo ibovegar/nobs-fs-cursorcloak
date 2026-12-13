@@ -9,6 +9,8 @@
 // One copy at a time: starting it again shows the running copy's window.
 using System;
 using System.Drawing;
+using System.IO;
+using System.Runtime.InteropServices;
 using System.Threading;
 using System.Windows.Forms;
 using NobsCursorCloak.Ui;
@@ -18,6 +20,31 @@ namespace NobsCursorCloak
     internal static class Program
     {
         private const string MutexName = @"Local\NobsCursorCloak";
+
+        /// <summary>
+        /// An icon next to the exe at a size: its own frame for that size, not the exe's 32 px
+        /// icon scaled down. icon.ico is the logo (the exe, the shortcuts); mouse.ico the mouse alone,
+        /// for the title bar and the taskbar button, and tray.ico the same a little bigger, for the
+        /// tray (there the logo's dark tile vanishes on a dark taskbar and left the mouse half as big).
+        /// </summary>
+        internal static Icon AppIcon(string file, Size size)
+        {
+            try { return new Icon(Path.Combine(Application.StartupPath, file), size); }
+            catch { }
+            try { return Icon.ExtractAssociatedIcon(Application.ExecutablePath); }
+            catch { return SystemIcons.Application; }
+        }
+
+        /// <summary>
+        /// The app's own identity on the taskbar. Without it Windows matches the window to its
+        /// Start menu shortcut by the exe's path and shows the shortcut's icon (the logo) on the
+        /// taskbar button; with it, the button shows the window's icon (the mouse alone).
+        /// </summary>
+        private const string AppUserModelId = "Nobs.CursorCloak";
+
+        [DllImport("shell32.dll", CharSet = CharSet.Unicode)]
+        private static extern int SetCurrentProcessExplicitAppUserModelID(string appId);
+
         private const string ShowEventName = @"Local\NobsCursorCloak.Show";
 
         [STAThread]
@@ -41,6 +68,7 @@ namespace NobsCursorCloak
                     return 0;
                 }
 
+                SetCurrentProcessExplicitAppUserModelID(AppUserModelId);
                 Application.EnableVisualStyles();
                 Application.SetCompatibleTextRenderingDefault(false);
                 Log.Line("Start " + BuildInfo.Version);
@@ -125,8 +153,7 @@ namespace NobsCursorCloak
                 menu.Items.Add("Exit", null, (s, e) => Exit());
                 menu.Opening += (s, e) => filterItem.Checked = store.Current.Enabled;
 
-                try { tray.Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath); }
-                catch { tray.Icon = SystemIcons.Application; }
+                tray.Icon = AppIcon("tray.ico", SystemInformation.SmallIconSize);
                 tray.Text = AppPaths.ProductName;
                 tray.ContextMenuStrip = menu;
                 tray.DoubleClick += (s, e) => form.Reveal();

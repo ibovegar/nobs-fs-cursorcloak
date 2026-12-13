@@ -214,6 +214,10 @@ Section "Install"
   WriteRegDWORD HKCU "$UninstallKey" "NoRepair" 1
   ${GetSize} "$INSTDIR" "/S=0K" $0 $1 $2
   WriteRegDWORD HKCU "$UninstallKey" "EstimatedSize" $0
+
+  ; The shortcuts keep the icon's path, and Windows caches icons by path: tell it they changed,
+  ; or an update shows the old logo on the shortcuts and the taskbar (SHCNE_ASSOCCHANGED).
+  System::Call 'shell32::SHChangeNotify(i 0x08000000, i 0, p 0, p 0)'
 SectionEnd
 
 ; ── Uninstall ──────────────────────────────────────────────────────────────────

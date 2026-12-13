@@ -26,7 +26,7 @@ function findMakensis(): string | undefined {
   return probe.status === 0 ? 'makensis' : undefined
 }
 
-for (const file of [APP_EXE, `${APP_EXE}.config`, 'icon.ico']) {
+for (const file of [APP_EXE, `${APP_EXE}.config`, 'icon.ico', 'mouse.ico', 'tray.ico']) {
   if (!existsSync(join(PATHS.distApp, file))) {
     fail(`${join(PATHS.distApp, file)} missing: run pnpm build.`)
   }

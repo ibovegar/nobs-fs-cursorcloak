@@ -4,6 +4,17 @@ All notable changes to Nobs CursorCloak. Format: [Keep a Changelog](https://keep
 
 ## [Unreleased]
 
+## [0.5.1] - 2026-12-13
+
+### Changed
+
+- A new logo. In the tray, the title bar and on the taskbar, the mouse alone, as big as the
+  other icons there.
+
+### Fixed
+
+- After an update, the shortcuts and the taskbar showed the old logo until Windows was restarted.
+
 ## [0.5.0] - 2026-12-13
 
 ### Added

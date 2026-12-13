@@ -104,7 +104,7 @@ pnpm build        # dist/app/Nobs CursorCloak.exe, then runs its --self-test
 pnpm installer    # + dist/installer/nobs-fs-cursorcloak_<version>_setup.exe (needs NSIS)
 pnpm lint; pnpm typecheck
 pnpm release:check # before tagging a release (docs/releasing.md)
-pnpm icons        # after changing installer/assets/logo.svg: icon.png, icon.ico, installer bitmaps
+pnpm icons        # after changing installer/assets/logo/*.png: icon.png, icon.ico, installer bitmaps
 ```
 
 `"dist/app/Nobs CursorCloak.exe" --snapshot window.png` renders the window off-screen (with a
@@ -123,7 +123,8 @@ src/
   Ui/               the window: Theme (Nobs colours), Controls, DeadzoneView (the diagram), MainForm
 layer/              the VR layer (C): OpenXR API layer, the filter in C, a test harness
                     (pnpm build compares its filter with the C# one, and tests reloading)
-installer/          NSIS installer; assets/logo.svg (the logo) → generate-icons.ps1 → the images
+installer/          NSIS installer; assets/logo/ (the logo: logo-master.png, and PNGs for 16-48 and 256 px)
+                    → generate-icons.ps1 → the images
 scripts/            build-app.ts (csc + self-test), build-layer.ts (cl + layer tests),
                     build-installer.ts, release-check.ts
 ```
