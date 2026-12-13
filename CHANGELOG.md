@@ -4,6 +4,8 @@ All notable changes to Nobs CursorCloak. Format: [Keep a Changelog](https://keep
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-13
+
 ### Added
 
 - **Grow the ring in turbulence** (on by default): when the rig shakes harder, the ring widens
