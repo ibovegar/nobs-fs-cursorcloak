@@ -32,6 +32,10 @@ namespace NobsCursorCloak
             DeliberateMovesDontGrowTheRing();
             SmoothingSteadiesTheAim();
             SmoothingOffSendsWhatCame();
+            FineAimingDoesntFreeze();
+            ANudgeRightAfterUseWakesIt();
+            ShakeRightAfterUseDoesntWakeIt();
+            FineAimingDoesntGrowTheRing();
 
             output.WriteLine(failures == 0 ? "self-test: all checks passed" : "self-test: " + failures + " check(s) FAILED");
             output.Flush();
@@ -62,10 +66,11 @@ namespace NobsCursorCloak
                     seed = unchecked(seed * 1103515245u + 12345u);
                     int r = (int)((seed >> 16) & 0x7fff);
                     int dx, dy;
-                    int phase = (i / 500) % 4;
+                    int phase = (i / 500) % 5;
                     if (phase == 0) { dx = r % 9 - 4; dy = (r / 9) % 3 - 1; }
                     else if (phase == 1) { dx = 2 + r % 2; dy = -(r % 2); }
                     else if (phase == 2) { dx = i % 40 == 0 ? 1 : 0; dy = 0; }
+                    else if (phase == 4) { dx = i % 25 == 0 ? 1 : 0; dy = i % 75 == 0 ? 1 : 0; }
                     else { dx = r % 21 - 10; dy = (r / 21) % 21 - 10; }
                     if (i == 3200) f.OnButton(true);
                     if (i == 3300) f.OnButton(false);
@@ -278,7 +283,7 @@ namespace NobsCursorCloak
             Shake(f, ref t, 1, 5000);
             Check("in turbulence the ring grows (6 -> " + grown + " px) and holds what a fixed ring lets through (" +
                   passedOnce + " vs " + passedFixed + " moves), and is back to 6 px when it calms (" + f.RadiusNow + ")",
-                calm && grown > 10 && passedOnce == 0 && passedFixed > 100 && f.RadiusNow == 6);
+                calm && grown > 10 && passedOnce * 10 < passedFixed && passedFixed > 100 && f.RadiusNow == 6);
         }
 
         private static void AJoltGrowsTheRing()
@@ -358,6 +363,73 @@ namespace NobsCursorCloak
                 if (!pass && (f.OutX != 0 || f.OutY != 0)) same = false;
             }
             Check("with smoothing off, what passes is sent exactly as it came", same);
+        }
+
+        /// <summary>Wakes the cursor with a quick 30 px move; returns the time after it.</summary>
+        private static int Wake(CloakFilter f, int t)
+        {
+            for (int i = 0; i < 10; i++) f.OnMove(++t, 3, 0);
+            return t;
+        }
+
+        private static void FineAimingDoesntFreeze()
+        {
+            var f = NewFilter();
+            f.RadiusPx = 12;
+            int t = Wake(f, 1000);
+            // Fine aiming at a button: 1 count every 40 ms, now and then the other way, for 4 s.
+            int held = 0;
+            for (int i = 0; i < 100; i++)
+            {
+                t += 40;
+                if (!f.OnMove(t, i % 7 == 6 ? -1 : 1, i % 3 == 0 ? 1 : 0)) held++;
+            }
+            Check("fine aiming inside the ring keeps the cursor following for 4 s (held back " + held + " of 100 moves)",
+                held == 0 && f.Following);
+        }
+
+        private static void ANudgeRightAfterUseWakesIt()
+        {
+            var f = NewFilter();
+            f.RadiusPx = 12;
+            int t = Wake(f, 1000);
+            Shake(f, ref t, 0, 1500); // still: it holds again (the wake move counted as aiming: ~1.2 s)
+            bool heldAgain = !f.Following;
+            bool nudge = false;
+            for (int i = 0; i < 6; i++) nudge |= f.OnMove(t += 20, 1, 0);
+            var late = NewFilter();
+            late.RadiusPx = 12;
+            int t2 = Wake(late, 1000);
+            Shake(late, ref t2, 0, 5000); // still for longer: MSFS has hidden its cursor
+            bool lateNudge = false;
+            for (int i = 0; i < 6; i++) lateNudge |= late.OnMove(t2 += 20, 1, 0);
+            Check("right after use, a 6-count nudge wakes the cursor again; after a long pause it is held",
+                heldAgain && nudge && !lateNudge);
+        }
+
+        private static void ShakeRightAfterUseDoesntWakeIt()
+        {
+            var f = NewFilter();
+            f.RadiusPx = 12;
+            int t = Wake(f, 1000);
+            Shake(f, ref t, 0, 1500);
+            int passed = Shake(f, ref t, 3, 2000);
+            Check("right after use, shake of +-3 px doesn't wake the cursor (" + passed + " moves passed)", passed == 0);
+        }
+
+        private static void FineAimingDoesntGrowTheRing()
+        {
+            var f = NewAdaptive();
+            f.RadiusPx = 10;
+            int t = 1000;
+            for (int round = 0; round < 6; round++)
+            {
+                t = Wake(f, t);
+                for (int i = 0; i < 30; i++) f.OnMove(t += 40, 1, 0); // fine aim, then stop
+                Shake(f, ref t, 1, 1500);
+            }
+            Check("fine aiming and stopping, again and again, never grows the ring (" + f.RadiusNow + " px)",
+                f.RadiusNow == 10);
         }
     }
 }

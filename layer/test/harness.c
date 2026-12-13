@@ -40,10 +40,11 @@ static int Trace(void)
             seed = seed * 1103515245u + 12345u;
             int r = (int)((seed >> 16) & 0x7fff);
             int dx, dy;
-            int phase = (i / 500) % 4;
+            int phase = (i / 500) % 5;
             if (phase == 0) { dx = r % 9 - 4; dy = (r / 9) % 3 - 1; }          /* shake */
             else if (phase == 1) { dx = 2 + r % 2; dy = -(r % 2); }           /* deliberate move */
             else if (phase == 2) { dx = (i % 40 == 0) ? 1 : 0; dy = 0; }      /* slow drift */
+            else if (phase == 4) { dx = (i % 25 == 0) ? 1 : 0; dy = (i % 75 == 0) ? 1 : 0; } /* fine aim */
             else { dx = r % 21 - 10; dy = (r / 21) % 21 - 10; }               /* rough shake */
             if (i == 3200) ncc_filter_button(&f, 1);
             if (i == 3300) ncc_filter_button(&f, 0);

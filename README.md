@@ -70,6 +70,12 @@ up. The hand's offset from the anchor is the dot in the diagram:
   edge: pushing past it drags the ring along, so a small move the other way brings it back
   inside. Slow, careful aiming keeps pushing on the edge, so the cursor keeps moving. After
   *Hold again after* without a push past the edge, it holds again.
+- **Aiming**: small moves that go somewhere (the hand averaged over 150 ms moving 2 counts in
+  0.4 s) keep it following, even inside the ring, so it doesn't freeze while you aim at a
+  switch. Shake (back and forth) doesn't: in turbulence it still holds again.
+- **Just after use** (3 s, while MSFS still shows its cursor anyway): a small, sustained nudge
+  wakes it again, without having to leave the ring. Shake doesn't (the nudge must be bigger
+  than half the shake).
 
 Movement made by software (another tool, a VR controller laser) always passes.
 

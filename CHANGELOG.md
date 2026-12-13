@@ -14,6 +14,12 @@ All notable changes to Nobs CursorCloak. Format: [Keep a Changelog](https://keep
   stay quick, and every count still arrives.
 - The diagram shows the grown ring too ("12 → 22 px").
 
+### Fixed
+
+- The cursor no longer freezes while you aim: fine moves towards a switch keep it following,
+  even inside the ring. And just after you used it (about 3 s), a small nudge wakes it again,
+  instead of a big move that threw the cursor off the switch.
+
 ## [0.4.1] - 2026-12-12
 
 ### Changed

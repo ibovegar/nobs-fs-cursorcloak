@@ -42,6 +42,16 @@ typedef struct NccFilter
     uint32_t windowT;
     double windowX, windowY, windowPath, windowMinX, windowMaxX, windowMinY, windowMaxY;
     int windowButton;
+    /* The last following window was shake: its pushes past the edge don't keep it following. */
+    int windowShake;
+    double aimX, aimY, windowAimX, windowAimY;
+    uint32_t aimT;
+    /* Just after use: a small nudge wakes it. */
+    int graceArmed;
+    uint32_t heldAgainT, nudgeT;
+    double nudgeX, nudgeY, restX, restY;
+    /* The recent shake, px, measured even when the ring may not grow. */
+    double shakeNow;
     /* The ring in use for the last move, px. */
     int radiusNow;
 

@@ -20,6 +20,10 @@
 //     at a steady offset: not shake), but not the last WakeLeadMs before the cursor wakes (the
 //     start of a deliberate move), plus a burst that woke the cursor but ended about where it
 //     began (a jolt: a deliberate move ends elsewhere). Nothing counts while a button is held.
+//   - Aiming: while following, small moves that go somewhere (AimMinPx per ShakeWindowMs)
+//     keep it following, even inside the ring. Just after use (GraceMs after it held again,
+//     while MSFS still shows its cursor), a small, sustained nudge (the hand averaged over
+//     NudgeFastMs moving NudgePx) wakes it without leaving the ring; shake averages out: it doesn't.
 //   - Steadier aim (SmoothingPct): what passes is smoothed with a 1€ filter (an adaptive
 //     low-pass): slow, careful moves a lot (so turbulence doesn't throw the aim off), fast ones
 //     little (so they stay responsive). OutX / OutY are the deltas to send.
@@ -65,6 +69,17 @@ namespace NobsCursorCloak
         public const int ShakeMeanMs = 300;
         /// <summary>While following, the movement is judged (shake or deliberate) this often.</summary>
         public const int ShakeWindowMs = 400;
+        /// <summary>While following, a stretch that went at least this far (and somewhere) is aiming.</summary>
+        public const double AimMinPx = 2;
+        /// <summary>Aiming is judged on the hand averaged over this long (shake cancels out).</summary>
+        public const int AimAverageMs = 150;
+        /// <summary>This long after the cursor held again, a small nudge wakes it (MSFS still shows it).</summary>
+        public const int GraceMs = 3000;
+        /// <summary>The nudge: the hand, averaged over NudgeFastMs, this far (plus half the shake) from where it rested...</summary>
+        public const double NudgePx = 3;
+        public const int NudgeFastMs = 25;
+        /// <summary>...which follows the hand over this long (a slow drift is no nudge).</summary>
+        public const int NudgeRestMs = 400;
         /// <summary>Steadier aim: the 1€ filter's cutoff, Hz, at 1 % (the least) and 100 % (the most).</summary>
         public const double SmoothLeastHz = 8.0;
         public const double SmoothMostHz = 0.5;
@@ -100,7 +115,16 @@ namespace NobsCursorCloak
         private int windowT;
         private double windowX, windowY, windowPath, windowMinX, windowMaxX, windowMinY, windowMaxY;
         private bool windowButton;
+        /// <summary>The last following window was shake: its pushes past the edge don't keep it following.</summary>
+        private bool windowShake;
+        private double aimX, aimY, windowAimX, windowAimY;
+        private int aimT;
+        private bool graceArmed;
+        private int heldAgainT, nudgeT;
+        private double nudgeX, nudgeY, restX, restY;
         private bool episodeButton;
+        /// <summary>The recent shake, px (what the ring grows by), measured even when it may not grow.</summary>
+        private double shakeNow;
         private volatile int radiusNow = 12;
 
         // Steadier aim (hook thread).
@@ -142,6 +166,7 @@ namespace NobsCursorCloak
             Array.Clear(shakePeak, 0, ShakeBuckets);
             joltPeak = 0;
             dotMeanX = dotMeanY = 0;
+            graceArmed = false;
             smoothing = false;
         }
 
@@ -155,7 +180,6 @@ namespace NobsCursorCloak
         private int CurrentRadius(int t)
         {
             int set = Math.Max(1, RadiusPx);
-            if (!Adaptive) return set;
             double shake = 0;
             for (int i = 0; i < ShakeBuckets; i++)
             {
@@ -164,7 +188,9 @@ namespace NobsCursorCloak
             }
             int joltAge = unchecked(t - joltT);
             if (joltPeak > shake && joltAge >= 0 && joltAge < ShakeHoldMs) shake = joltPeak;
-            if (shake <= 0) return set;
+            // Measured either way: a nudge must be clearly bigger than the shake (Nudged).
+            shakeNow = shake;
+            if (!Adaptive || shake <= 0) return set;
             return Math.Max(set, Math.Min(LargestRadius, ShakeRadius(shake)));
         }
 
@@ -182,28 +208,57 @@ namespace NobsCursorCloak
         }
 
         /// <summary>
-        /// While following, every ShakeWindowMs: a stretch the hand travelled far in but ended
-        /// about where it began (net under a third of the path) was shake, the size of the box
-        /// it shook in. A deliberate move goes somewhere. Not while a button is held.
+        /// While following, every ShakeWindowMs: aiming or shake? The hand averaged over
+        /// AimAverageMs (shake's back-and-forth cancels out) moving AimMinPx means aiming: it keeps
+        /// the cursor following, even inside the ring. Otherwise, a stretch the hand travelled far
+        /// in but ended about where it began (net under a third of the path) was shake: it grows
+        /// the ring (the size of the box it shook in), and its pushes past the edge no longer keep
+        /// the cursor following. Not while a button is held.
         /// </summary>
         private void FollowWindow(int t, int dx, int dy, bool first)
         {
+            if (first)
+            {
+                aimX = handX;
+                aimY = handY;
+                aimT = t;
+                windowShake = false;
+            }
+            else
+            {
+                int dt = unchecked(t - aimT);
+                if (dt < 0) dt = 0;
+                aimT = t;
+                double k = 1.0 - Math.Exp(-dt / (double)AimAverageMs);
+                aimX += (handX - aimX) * k;
+                aimY += (handY - aimY) * k;
+            }
             if (first || unchecked(t - windowT) >= ShakeWindowMs)
             {
                 if (!first && !windowButton && windowPath > 0)
                 {
+                    double ax = aimX - windowAimX, ay = aimY - windowAimY;
                     double nx = handX - windowX, ny = handY - windowY;
-                    if (Math.Sqrt(nx * nx + ny * ny) * 3 < windowPath)
+                    if (Math.Sqrt(ax * ax + ay * ay) >= AimMinPx)
+                    {
+                        // Aiming: it keeps following (else it froze mid-aim and needed a big move).
+                        lastOutside = t;
+                        windowShake = false;
+                    }
+                    else if (Math.Sqrt(nx * nx + ny * ny) * 3 < windowPath)
                     {
                         double w = (windowMaxX - windowMinX) / 2, h = (windowMaxY - windowMinY) / 2;
                         double size = Math.Sqrt(w * w + h * h);
                         if (size > joltPeak || unchecked(t - joltT) >= ShakeHoldMs) joltPeak = size;
                         joltT = t;
+                        windowShake = true;
                     }
                 }
                 windowT = t;
                 windowX = windowMinX = windowMaxX = handX;
                 windowY = windowMinY = windowMaxY = handY;
+                windowAimX = aimX;
+                windowAimY = aimY;
                 windowPath = 0;
                 windowButton = false;
                 return;
@@ -214,6 +269,29 @@ namespace NobsCursorCloak
             if (handY < windowMinY) windowMinY = handY;
             if (handY > windowMaxY) windowMaxY = handY;
             if (buttonsDown > 0) windowButton = true;
+        }
+
+        /// <summary>
+        /// Just after the cursor was in use (GraceMs after it held again): a small, sustained nudge
+        /// wakes it without leaving the ring. MSFS still shows its cursor then anyway. The hand is
+        /// averaged over NudgeFastMs (shake's quick back-and-forth cancels out), and that average
+        /// must move NudgePx from where the hand rested (which follows over NudgeRestMs, so a slow
+        /// drift doesn't count).
+        /// </summary>
+        private bool Nudged(int t)
+        {
+            if (!graceArmed || unchecked(t - heldAgainT) >= GraceMs) return false;
+            int dt = unchecked(t - nudgeT);
+            if (dt < 0) dt = 0;
+            nudgeT = t;
+            double fast = 1.0 - Math.Exp(-dt / (double)NudgeFastMs);
+            double rest = 1.0 - Math.Exp(-dt / (double)NudgeRestMs);
+            nudgeX += (handX - nudgeX) * fast;
+            nudgeY += (handY - nudgeY) * fast;
+            restX += (nudgeX - restX) * rest;
+            restY += (nudgeY - restY) * rest;
+            double nx = nudgeX - restX, ny = nudgeY - restY;
+            return Math.Sqrt(nx * nx + ny * ny) >= NudgePx + shakeNow / 2;
         }
 
         /// <summary>The cursor woke: the last WakeLeadMs held were the start of a move, not shake.</summary>
@@ -281,7 +359,7 @@ namespace NobsCursorCloak
             }
             else if (!following)
             {
-                if (dist > radius)
+                if (Nudged(t) || dist > radius)
                 {
                     following = true;
                     lastOutside = t;
@@ -294,7 +372,8 @@ namespace NobsCursorCloak
             }
             else
             {
-                if (dist > radius) lastOutside = t;
+                // A push past the edge keeps it following, unless it is just shake.
+                if (dist > radius && !windowShake) lastOutside = t;
                 if (unchecked(t - lastOutside) > HideAfterMs)
                 {
                     // Stopped: hold again, centred where the hand is now.
@@ -302,6 +381,12 @@ namespace NobsCursorCloak
                     anchorX = handX;
                     anchorY = handY;
                     ox = oy = 0;
+                    // Just used: for GraceMs a small nudge wakes it again (Nudged).
+                    graceArmed = true;
+                    heldAgainT = t;
+                    nudgeT = t;
+                    nudgeX = restX = handX;
+                    nudgeY = restY = handY;
                     pass = false;
                 }
                 else
@@ -331,9 +416,10 @@ namespace NobsCursorCloak
             }
             else if (wasFollowing)
             {
-                // Held again: a burst that ended about where it began was a jolt, not a move.
+                // Held again: a burst that came back (within a third of how far it went) was a
+                // jolt, not a move. Aiming ends where it went.
                 double nx = handX - episodeX, ny = handY - episodeY;
-                if (!episodeButton && Math.Sqrt(nx * nx + ny * ny) <= radius)
+                if (!episodeButton && Math.Sqrt(nx * nx + ny * ny) * 3 <= episodePeak)
                 {
                     if (episodePeak > joltPeak || unchecked(t - joltT) >= ShakeHoldMs) joltPeak = episodePeak;
                     joltT = t;

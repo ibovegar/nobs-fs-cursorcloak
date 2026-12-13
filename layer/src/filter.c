@@ -10,6 +10,12 @@
 #define SHAKE_HOLD_MS 4000
 #define SHAKE_MEAN_MS 300
 #define SHAKE_WINDOW_MS 400
+#define AIM_MIN_PX 2.0
+#define AIM_AVERAGE_MS 150
+#define GRACE_MS 3000
+#define NUDGE_PX 3.0
+#define NUDGE_FAST_MS 25
+#define NUDGE_REST_MS 400
 #define SMOOTH_LEAST_HZ 8.0
 #define SMOOTH_MOST_HZ 0.5
 #define SMOOTH_BETA 0.003
@@ -34,10 +40,9 @@ static int ShakeRadius(double shake)
     return (int)ceil(shake * 1.3 + 1);
 }
 
-static int CurrentRadius(const NccFilter* f, const NccFilterSettings* s, uint32_t t)
+static int CurrentRadius(NccFilter* f, const NccFilterSettings* s, uint32_t t)
 {
     int set = s->radiusPx > 1 ? s->radiusPx : 1;
-    if (!s->adaptive) return set;
     double shake = 0;
     for (int i = 0; i < NCC_SHAKE_BUCKETS; i++)
     {
@@ -46,7 +51,9 @@ static int CurrentRadius(const NccFilter* f, const NccFilterSettings* s, uint32_
     }
     int joltAge = (int)(t - f->joltT);
     if (f->joltPeak > shake && joltAge >= 0 && joltAge < SHAKE_HOLD_MS) shake = f->joltPeak;
-    if (shake <= 0) return set;
+    /* Measured either way: a nudge must be clearly bigger than the shake (Nudged). */
+    f->shakeNow = shake;
+    if (!s->adaptive || shake <= 0) return set;
     int grown = ShakeRadius(shake);
     if (grown > LARGEST_RADIUS) grown = LARGEST_RADIUS;
     return grown > set ? grown : set;
@@ -64,24 +71,50 @@ static void RecordShake(NccFilter* f, uint32_t t, double offset)
     if (offset > f->shakePeak[index]) f->shakePeak[index] = offset;
 }
 
+/* While following: aiming (keeps it following) or shake (grows the ring)? See CloakFilter.FollowWindow. */
 static void FollowWindow(NccFilter* f, uint32_t t, int dx, int dy, int first)
 {
+    if (first)
+    {
+        f->aimX = f->handX;
+        f->aimY = f->handY;
+        f->aimT = t;
+        f->windowShake = 0;
+    }
+    else
+    {
+        int dt = (int)(t - f->aimT);
+        if (dt < 0) dt = 0;
+        f->aimT = t;
+        double k = 1.0 - exp(-dt / (double)AIM_AVERAGE_MS);
+        f->aimX += (f->handX - f->aimX) * k;
+        f->aimY += (f->handY - f->aimY) * k;
+    }
     if (first || (int)(t - f->windowT) >= SHAKE_WINDOW_MS)
     {
         if (!first && !f->windowButton && f->windowPath > 0)
         {
+            double ax = f->aimX - f->windowAimX, ay = f->aimY - f->windowAimY;
             double nx = f->handX - f->windowX, ny = f->handY - f->windowY;
-            if (sqrt(nx * nx + ny * ny) * 3 < f->windowPath)
+            if (sqrt(ax * ax + ay * ay) >= AIM_MIN_PX)
+            {
+                f->lastOutside = t;
+                f->windowShake = 0;
+            }
+            else if (sqrt(nx * nx + ny * ny) * 3 < f->windowPath)
             {
                 double w = (f->windowMaxX - f->windowMinX) / 2, h = (f->windowMaxY - f->windowMinY) / 2;
                 double size = sqrt(w * w + h * h);
                 if (size > f->joltPeak || (int)(t - f->joltT) >= SHAKE_HOLD_MS) f->joltPeak = size;
                 f->joltT = t;
+                f->windowShake = 1;
             }
         }
         f->windowT = t;
         f->windowX = f->windowMinX = f->windowMaxX = f->handX;
         f->windowY = f->windowMinY = f->windowMaxY = f->handY;
+        f->windowAimX = f->aimX;
+        f->windowAimY = f->aimY;
         f->windowPath = 0;
         f->windowButton = 0;
         return;
@@ -92,6 +125,23 @@ static void FollowWindow(NccFilter* f, uint32_t t, int dx, int dy, int first)
     if (f->handY < f->windowMinY) f->windowMinY = f->handY;
     if (f->handY > f->windowMaxY) f->windowMaxY = f->handY;
     if (f->buttonsDown > 0) f->windowButton = 1;
+}
+
+/* Just after use: a small, sustained nudge wakes it. See CloakFilter.Nudged. */
+static int Nudged(NccFilter* f, uint32_t t)
+{
+    if (!f->graceArmed || (int)(t - f->heldAgainT) >= GRACE_MS) return 0;
+    int dt = (int)(t - f->nudgeT);
+    if (dt < 0) dt = 0;
+    f->nudgeT = t;
+    double fast = 1.0 - exp(-dt / (double)NUDGE_FAST_MS);
+    double rest = 1.0 - exp(-dt / (double)NUDGE_REST_MS);
+    f->nudgeX += (f->handX - f->nudgeX) * fast;
+    f->nudgeY += (f->handY - f->nudgeY) * fast;
+    f->restX += (f->nudgeX - f->restX) * rest;
+    f->restY += (f->nudgeY - f->restY) * rest;
+    double nx = f->nudgeX - f->restX, ny = f->nudgeY - f->restY;
+    return sqrt(nx * nx + ny * ny) >= NUDGE_PX + f->shakeNow / 2;
 }
 
 static void ForgetRecentShake(NccFilter* f, uint32_t t)
@@ -188,7 +238,7 @@ int ncc_filter_move(NccFilter* f, const NccFilterSettings* s, uint32_t t, int dx
     }
     else if (!f->following)
     {
-        if (dist > radius)
+        if (Nudged(f, t) || dist > radius)
         {
             f->following = 1;
             f->lastOutside = t;
@@ -201,14 +251,20 @@ int ncc_filter_move(NccFilter* f, const NccFilterSettings* s, uint32_t t, int dx
     }
     else
     {
-        if (dist > radius) f->lastOutside = t;
+        /* A push past the edge keeps it following, unless it is just shake. */
+        if (dist > radius && !f->windowShake) f->lastOutside = t;
         if ((int)(t - f->lastOutside) > s->hideAfterMs)
         {
-            /* Stopped: hold again, centred where the hand is now. */
+            /* Stopped: hold again, centred where the hand is now; for a while a nudge wakes it. */
             f->following = 0;
             f->anchorX = f->handX;
             f->anchorY = f->handY;
             ox = oy = 0;
+            f->graceArmed = 1;
+            f->heldAgainT = t;
+            f->nudgeT = t;
+            f->nudgeX = f->restX = f->handX;
+            f->nudgeY = f->restY = f->handY;
             pass = 0;
         }
         else
@@ -237,7 +293,7 @@ int ncc_filter_move(NccFilter* f, const NccFilterSettings* s, uint32_t t, int dx
     else if (wasFollowing)
     {
         double nx = f->handX - f->episodeX, ny = f->handY - f->episodeY;
-        if (!f->episodeButton && sqrt(nx * nx + ny * ny) <= radius)
+        if (!f->episodeButton && sqrt(nx * nx + ny * ny) * 3 <= f->episodePeak)
         {
             if (f->episodePeak > f->joltPeak || (int)(t - f->joltT) >= SHAKE_HOLD_MS) f->joltPeak = f->episodePeak;
             f->joltT = t;
